@@ -2,8 +2,8 @@ Zoned NameSpace (ZNS)
 
 # Resources
 
-    1. Zoned Storage Documentation. https://zonedstorage.io/
-    2. ZNS: Avoiding the Block Interface Tax for Flash-based SSDs. https://www.usenix.org/conference/atc21/presentation/bjorling
+1. Zoned Storage Documentation. https://zonedstorage.io/
+2. ZNS: Avoiding the Block Interface Tax for Flash-based SSDs. https://www.usenix.org/conference/atc21/presentation/bjorling
 
 # Overview
 
@@ -56,7 +56,15 @@ Zoned NameSpace (ZNS)
 
 # Kernel Suppport
 
-- 
+- Different POSIX I/O paths:
+    1. *File Access Interface*, file system is modified to handle the sequential write constraints (random writes on files are transformed by the fs), this is for ZBD compliant ones, legacy ones use a device mapper driver which, as earlier stated will expose the storage device as a regular block device.
+    2. *Raw Block Access Interface*, raw block device file access. (again with legacy using a device mapper driver)
+- Additional interfaces for applications that already comply with sequential write constraints:
+    1. *File Access Interface*, implemented in zonefs (sequential writes still responsibility of application)
+    2. *Zoned Raw Block Access Interface*, no driver to handle constraints, application will open device file for the device and can retrieve info and do management.
+    3. *Passthrough Device Access Interface*, provided by SCSI driver and NVMe driver to send commands directly to device without the kernel (only minimal inference). Application must handle device constraints.
+- Current kernel support (5.9 latest) requires all zones to be of the same size (even tough that is not a requirement of the device) and must be a power of 2 logical blocks
+- Kernel page cache does not guarantee that dirty pages in the cache are going to be flushed to the device in sequential order. (use `write` with `O_DIRECT` flag)
 
 # Setup Commands
 
