@@ -3,7 +3,8 @@ Zoned NameSpace (ZNS)
 # Resources
 
     1. Zoned Storage Documentation. https://zonedstorage.io/
-    <a id="2">2.</a> ZNS: Avoiding the Block Interface Tax for Flash-based SSDs. https://www.usenix.org/conference/atc21/presentation/bjorling
+    <a id="2">2.</a>
+    ZNS: Avoiding the Block Interface Tax for Flash-based SSDs. https://www.usenix.org/conference/atc21/presentation/bjorling
 
 # Overview
 
@@ -45,7 +46,7 @@ Small notes on Storage protocols:
 - It may define a limit on the number of active zones (open or currently being written to or partially written). This is so an application cannot take all the zones, and once it reaches its limit it must reset or finish its active zones.
 - Since NVMe can reorder write operations (that the host issued sequentially) from all the queues, which would result in errors because then it would be a random write, therefore there is a _ZONE APPEND_ operation that will specify the first logical block of a zone as the write position and the device controller will write the data within the specified zone *but at the current zone write pointer*. This allows for submitting simultaneous append operations that the device can process in any order. (Write position of the request will be returned by the append operation, so you will always know the location.)
 
-Paper notes[[2]](#1), more detailed:
+Paper notes [[2]](#1), more detailed:
 -  
 
 # Setup Commands
