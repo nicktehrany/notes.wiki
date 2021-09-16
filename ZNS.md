@@ -117,7 +117,7 @@ Now running some simple commands with nvme cli
 ```bash
 atr@stosys-qemu-vm:~$ echo "hello world" | sudo nvme zns zone-append /dev/nvme0n1 -z 4096
 Success appended data to LBA 0
-atr@stosys-qemu-vm:~$ sudo nvme zns report-zones /dev/nvme1n1 -d 8
+atr@stosys-qemu-vm:~$ sudo nvme zns report-zones /dev/nvme0n1 -d 8
 nr_zones: 8
 SLBA: 0x0        WP: 0x1        Cap: 0x100      State: IMP_OPENED   Type: SEQWRITE_REQ   Attrs: 0x0
 SLBA: 0x100      WP: 0x100      Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
