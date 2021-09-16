@@ -130,6 +130,8 @@ SLBA: 0x700      WP: 0x700      Cap: 0x100      State: EMPTY        Type: SEQWRI
 atr@stosys-qemu-vm:~$ sudo nvme read /dev/nvme0n1 -z 4096
 hello world
 read: Success
+atr@stosys-qemu-vm:~$ sudo nvme zns close-zone /dev/nvme0n1
+zns-close-zone: Success, action:1 zone:0 all:0 nsid:1
 atr@stosys-qemu-vm:~$ sudo nvme zns report-zones /dev/nvme0n1 -d 1
 nr_zones: 8
 SLBA: 0x0        WP: 0x1        Cap: 0x100      State: CLOSED       Type: SEQWRITE_REQ   Attrs: 0x0
