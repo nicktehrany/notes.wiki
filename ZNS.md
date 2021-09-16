@@ -15,7 +15,7 @@ Zoned NameSpace (ZNS)
     2. Can rely on Kernel ZBD support to handle device, it then provides regular POSIX system calls. (still keeps zoned access constraints application must handle, sequential and erase before rewrite).
     3. User more advanced Kernel ZBD compliant file system which hides all the constraints from the application (manages them itself), or by using a device mapper driver that will expose the device as a regular block device.
 
-# Recap, Storage protocols:
+# Recap, Storage protocols
 
 - SCSI (Small Computer System Interface) is the standards for data transfer between computer and peripherals, however it was designed for older devices such as HDDs therefore isn't optimal for flash based devices as it assumes those are HDDs (will follow certain access patterns). Therefore it is a legacy protocol. It is broader than ATA, as it can handle many storage devices (CD, DVD, Tape, etc.)
 - ATA (Advanced Technology Attachment) is the standards for connection storage devices to the computer, and was designed for HDDs.
@@ -45,7 +45,7 @@ Zoned NameSpace (ZNS)
 - It may define a limit on the number of active zones (open or currently being written to or partially written). This is so an application cannot take all the zones, and once it reaches its limit it must reset or finish its active zones.
 - Since NVMe can reorder write operations (that the host issued sequentially) from all the queues, which would result in errors because then it would be a random write, therefore there is a _ZONE APPEND_ operation that will specify the first logical block of a zone as the write position and the device controller will write the data within the specified zone *but at the current zone write pointer*. This allows for submitting simultaneous append operations that the device can process in any order. (Write position of the request will be returned by the append operation, so you will always know the location.)
 
-## Paper notes [2]:
+## Paper notes [2]
 
 - Current SSDs have old block interface, comes with penalty of over-provisioning, DRAM usage for page mappings, garbage collection, and complex host software to avoid minimize garbage collection.
 - Zones have a _writable zone capacity_ attribute which divides the zone into writable and non-writable part. This is to align the zone space to a power of 2.
@@ -68,8 +68,74 @@ Zoned NameSpace (ZNS)
 
 # Setup Commands
 
-Commands for setting up emulation of ZNS SSD with qemu.
+Commands for setting up emulation of ZNS SSD with qemu are [here](https://zonedstorage.io/getting-started/zns-emulation/).
 
 ```bash
+wget https://download.qemu.org/qemu-6.1.0.tar.xz
+tar xvJf qemu-6.1.0.tar.xz
+cd qemu-6.1.0
+mkdir build
+cd build
+../configure --target-list=x86_64-softmmu --enable-kvm --enable-linux-aio --enable-trace-backends=log --disable-werror --disable-gtk
+make -j
+```
 
+qemu start script:
+
+```bash
+#!/bin/bash
+set -e
+
+QEMU_HOME=/home/nty/src/qemu-6.1.0/
+U20_IMG=/home/nty/xfs/nty/ubuntu-20.04-zns-for-nick.qcow
+#ZNS=/home/nty/xfs/nty/znsssd-1G.img
+ZNS=/home/nty/xfs/nty/znsssd-8M.img
+NVME=/home/nty/xfs/nty/nvmessd.img
+
+sudo $QEMU_HOME/build/qemu-system-x86_64 -name qemuzns -m 4G --enable-kvm -cpu host -smp 2 \
+        -hda $U20_IMG \
+        -net user,hostfwd=tcp::8888-:22,hostfwd=tcp::3333-:3000 -net nic \
+        -drive file=$ZNS,id=zns-device,format=raw,if=none \
+        -drive file=$NVME,id=nvme-device,format=raw,if=none \
+        -device nvme,serial=zns-dev,id=nvme2,zoned.zasl=5\
+        -device nvme,drive=nvme-device,serial=nvme-dev,physical_block_size=4096,logical_block_size=4096\
+        -device nvme-ns,drive=zns-device,bus=nvme2,nsid=1,logical_block_size=4096,physical_block_size=4096,zoned=true,zoned.zone_size=1M,zoned.zone_capacity=1M,zoned.max_open=0,zoned.max_active=0,uuid=5e40ec5f-eeb6-4317-bc5e-c919796a5f79
+```
+
+Start VNC server and create ssh tunnel and connect with remmina on localhost (or ssh on localhost)
+
+```bash
+# update name and port
+ssh node -L port:localhost:port
+
+# Pay attention to username! Use what the vm has set up as login credential
+ssh -p 8888 atr@localhost
+```
+
+Now running some simple commands with nvme cli
+
+```bash
+atr@stosys-qemu-vm:~$ echo "hello world" | sudo nvme zns zone-append /dev/nvme0n1 -z 4096
+Success appended data to LBA 0
+atr@stosys-qemu-vm:~$ sudo vme zns report-zones /dev/nvme1n1 -d 8
+nr_zones: 8
+SLBA: 0x0        WP: 0x1        Cap: 0x100      State: IMP_OPENED   Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x100      WP: 0x100      Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x200      WP: 0x200      Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x300      WP: 0x300      Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x400      WP: 0x400      Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x500      WP: 0x500      Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x600      WP: 0x600      Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x700      WP: 0x700      Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+atr@stosys-qemu-vm:~$ sudo nvme read /dev/nvme0n1 -z 4096
+hello world
+read: Success
+atr@stosys-qemu-vm:~$ sudo nvme zns report-zones /dev/nvme0n1 -d 1
+nr_zones: 8
+SLBA: 0x0        WP: 0x1        Cap: 0x100      State: CLOSED       Type: SEQWRITE_REQ   Attrs: 0x0
+atr@stosys-qemu-vm:~$ sudo nvme zns reset-zone /dev/nvme0n1 -a
+zns-reset-zone: Success, action:4 zone:0 all:1 nsid:1
+atr@stosys-qemu-vm:~$ sudo nvme zns report-zones /dev/nvme0n1 -d 1
+nr_zones: 8
+SLBA: 0x0        WP: 0x0        Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
 ```
