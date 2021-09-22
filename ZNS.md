@@ -80,7 +80,7 @@ cd build
 make -j
 ```
 
-qemu start script:
+qemu start script (create the backing files for the devices with the according sizes):
 
 ```bash
 #!/bin/bash
@@ -88,9 +88,9 @@ set -e
 
 QEMU_HOME=/home/nty/src/qemu-6.1.0/
 U20_IMG=/home/nty/xfs/nty/ubuntu-20.04-zns-for-nick.qcow
-#ZNS=/home/nty/xfs/nty/znsssd-1G.img
-ZNS=/home/nty/xfs/nty/znsssd-8M.img
-NVME=/home/nty/xfs/nty/nvmessd.img
+ZNS=/home/nty/xfs/nty/znsssd-1G.img
+#ZNS=/home/nty/xfs/nty/znsssd-8M.img
+NVME=/home/nty/xfs/nty/nvmessd-1G.img
 
 sudo $QEMU_HOME/build/qemu-system-x86_64 -name qemuzns -m 4G --enable-kvm -cpu host -smp 2 \
         -hda $U20_IMG \
@@ -99,7 +99,7 @@ sudo $QEMU_HOME/build/qemu-system-x86_64 -name qemuzns -m 4G --enable-kvm -cpu h
         -drive file=$NVME,id=nvme-device,format=raw,if=none \
         -device nvme,serial=zns-dev,id=nvme2,zoned.zasl=5\
         -device nvme,drive=nvme-device,serial=nvme-dev,physical_block_size=4096,logical_block_size=4096\
-        -device nvme-ns,drive=zns-device,bus=nvme2,nsid=1,logical_block_size=4096,physical_block_size=4096,zoned=true,zoned.zone_size=1M,zoned.zone_capacity=1M,zoned.max_open=0,zoned.max_active=0,uuid=5e40ec5f-eeb6-4317-bc5e-c919796a5f79
+        -device nvme-ns,drive=zns-device,bus=nvme2,nsid=1,logical_block_size=4096,physical_block_size=4096,zoned=true,zoned.zone_size=8M,zoned.zone_capacity=7M,zoned.max_open=0,zoned.max_active=0,uuid=5e40ec5f-eeb6-4317-bc5e-c919796a5f79
 ```
 
 Start VNC server and create ssh tunnel and connect with remmina on localhost (or ssh on localhost)
@@ -142,7 +142,7 @@ nr_zones: 8
 SLBA: 0x0        WP: 0x0        Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
 ```
 
-## Performance profiling with perf, comparing ZNS with F2FS to SSD with F2FS
+## Performance profiling with perf, comparing ZNS and SSD with F2FS
 
 Using F2FS since it has support for zoned. These will be a log of all the commands for setting everything up and running the profiling.
 
@@ -164,7 +164,9 @@ sudo ln -s /usr/local/lib/libf2fs.so.8 /usr/lib
 sudo su
 echo mq-deadline > /sys/block/nvme0n1/queue/scheduler
 
-# make the f2fs file system (Make sure zoned and ssd are big enough and zoned has > 0 segments per section, if no segments floating point exception, or with not big enough nvmessd fsync error because pages are lost, shown in dmesg)
+# make the f2fs file system (Make sure zoned and ssd are big enough and zoned
+# has > 0 segments per section, if no segments floating point exception, or with
+# not big enough nvmessd fsync error because pages are lost, shown in dmesg)
 sudo mkfs.f2fs -f -m -c /dev/nvme0n1 /dev/nvme1n1
 sudo mount -t f2fs /dev/nvme1n1 /mnt/f2fs/
 
@@ -180,7 +182,7 @@ sudo chmod -R 777 /mnt/f2fs/
 For setting up perf to then do performance profiling
 
 ```bash
-# Couldn't find packages or deb files for perf-5.12 so building from sources
+# Couldn't find packages or deb files for perf-5.12 (and linux-tools-5.12.0+) so building from sources
 wget https://github.com/torvalds/linux/archive/refs/tags/v5.12.tar.gz
 tar xvf v5.12.tar.gz
 cd linux-5.12/tools/
@@ -191,9 +193,21 @@ sudo make perf_install
 # took a resource/logout for perf to work
 ```
 
-Now the actual profiling,
+Now the actual profiling we have a small benchmark [here](https://github.com/nicktehrany/zns-bench) to create a Rocksdb db and stress it with writing. After building it we can run the perf profiling (for now simple, just looking at the extra instructions the host now has with ZNS devices and F2FS).
 
 ```bash
-
+perf stat ./zns-bench
 ```
+
+## Benchmarking Results
+
+|                    | ZNS + F2FS | SSD + F2FS |
+|--------------------|------------|------------|
+| Time (msec)        |            |            |
+| Page Faults        |            |            |
+| Instructions       |            |            |
+| Instructions/cycle |            |            |
+| Instructions/sec   |            |            |
+| Cycles             |            |            |
+|--------------------|------------|------------|
 
