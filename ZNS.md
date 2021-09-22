@@ -141,3 +141,59 @@ atr@stosys-qemu-vm:~$ sudo nvme zns report-zones /dev/nvme0n1 -d 1
 nr_zones: 8
 SLBA: 0x0        WP: 0x0        Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
 ```
+
+## Performance profiling with perf, comparing ZNS with F2FS to SSD with F2FS
+
+Using F2FS since it has support for zoned. These will be a log of all the commands for setting everything up and running the profiling.
+
+Installing F2FS, creating fs on the device, and mounting it.
+
+```bash
+wget https://git.kernel.org/pub/scm/linux/kernel/git/jaegeuk/f2fs-tools.git/snapshot/f2fs-tools-1.14.0.tar.gz
+tar xvf f2fs-tools-1.14.0.tar.gz
+cd f2fs-tools-1.14.0
+./autogen.sh
+./configure
+make
+sudo make install
+
+# mkfs only checks in /usr/lib not in /usr/local/lib
+sudo ln -s /usr/local/lib/libf2fs.so.8 /usr/lib
+
+# Changing the I/O scheduler to work with zoned devices
+sudo su
+echo mq-deadline > /sys/block/nvme0n1/queue/scheduler
+
+# make the f2fs file system (Make sure zoned and ssd are big enough and zoned has > 0 segments per section, if no segments floating point exception, or with not big enough nvmessd fsync error because pages are lost, shown in dmesg)
+sudo mkfs.f2fs -f -m -c /dev/nvme0n1 /dev/nvme1n1
+sudo mount -t f2fs /dev/nvme1n1 /mnt/f2fs/
+
+# to not require sudo for /mnt/f2fs access
+sudo chmod -R 777 /mnt/f2fs/
+
+# For f2fs on regular ssd (to do comparison later)
+sudo mkfs.f2fs /dev/nvme1n1
+sudo mount /dev/nvme1n1 /mnt/f2fs/
+sudo chmod -R 777 /mnt/f2fs/
+```
+
+For setting up perf to then do performance profiling
+
+```bash
+# Couldn't find packages or deb files for perf-5.12 so building from sources
+wget https://github.com/torvalds/linux/archive/refs/tags/v5.12.tar.gz
+tar xvf v5.12.tar.gz
+cd linux-5.12/tools/
+# one missing package
+sudo apt install flex
+make -C perf
+sudo make perf_install
+# took a resource/logout for perf to work
+```
+
+Now the actual profiling,
+
+```bash
+
+```
+
