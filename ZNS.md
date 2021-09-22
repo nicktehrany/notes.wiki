@@ -198,16 +198,3 @@ Now the actual profiling we have a small benchmark [here](https://github.com/nic
 ```bash
 perf stat ./zns-bench
 ```
-
-## Benchmarking Results
-
-|                    | ZNS + F2FS | SSD + F2FS |
-|--------------------|------------|------------|
-| Time (msec)        |            |            |
-| Page Faults        |            |            |
-| Instructions       |            |            |
-| Instructions/cycle |            |            |
-| Instructions/sec   |            |            |
-| Cycles             |            |            |
-|--------------------|------------|------------|
-
