@@ -15,7 +15,7 @@ Zoned NameSpace (ZNS)
     2. Can rely on Kernel ZBD support to handle device, it then provides regular POSIX system calls. (still keeps zoned access constraints application must handle, sequential and erase before rewrite).
     3. User more advanced Kernel ZBD compliant file system which hides all the constraints from the application (manages them itself), or by using a device mapper driver that will expose the device as a regular block device.
 
-# Recap, Storage protocols
+# Recap, Storage interfaces
 
 - SCSI (Small Computer System Interface) is the standards for data transfer between computer and peripherals, however it was designed for older devices such as HDDs therefore isn't optimal for flash based devices as it assumes those are HDDs (will follow certain access patterns). Therefore it is a legacy protocol. It is broader than ATA, as it can handle many storage devices (CD, DVD, Tape, etc.)
 - ATA (Advanced Technology Attachment) is the standards for connection storage devices to the computer, and was designed for HDDs.
