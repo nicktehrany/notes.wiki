@@ -15,7 +15,7 @@ Zoned NameSpace (ZNS)
     2. Can rely on Kernel ZBD support to handle device, it then provides regular POSIX system calls. (still keeps zoned access constraints application must handle, sequential and erase before rewrite).
     3. User more advanced Kernel ZBD compliant file system which hides all the constraints from the application (manages them itself), or by using a device mapper driver that will expose the device as a regular block device.
 
-# Recap, Storage protocols
+# Recap, Storage interfaces
 
 - SCSI (Small Computer System Interface) is the standards for data transfer between computer and peripherals, however it was designed for older devices such as HDDs therefore isn't optimal for flash based devices as it assumes those are HDDs (will follow certain access patterns). Therefore it is a legacy protocol. It is broader than ATA, as it can handle many storage devices (CD, DVD, Tape, etc.)
 - ATA (Advanced Technology Attachment) is the standards for connection storage devices to the computer, and was designed for HDDs.
@@ -24,7 +24,7 @@ Zoned NameSpace (ZNS)
 
 # SMR
 
-- SMR is used in HDDs to areal density. With it there are no gaps between the tracks on HDD tracks (as opposed to conventional magnetic recording, CMR which needs gaps to account for track miss registrations). Tracks are than written in an overlapping manner (think of it like roof shingles), data is written sequentially then overlapped with another track to shingle it, resulting in more data that can be placed on each magnetic surface. Recording head is only partially moved after writing, as the next track is partially overlapping with the previous one, then reading can be done on the partial view of the track that is "visible" (the part not overlapping), this is what saves the space as not the entire track needs to be visible to read it. Overlapping tracks are called bands.
+- SMR is used in HDDs to increase areal density. With it there are no gaps between the tracks on HDD tracks (as opposed to conventional magnetic recording, CMR which needs gaps to account for track miss registrations). Tracks are than written in an overlapping manner (think of it like roof shingles), data is written sequentially then overlapped with another track to shingle it, resulting in more data that can be placed on each magnetic surface. Recording head is only partially moved after writing, as the next track is partially overlapping with the previous one, then reading can be done on the partial view of the track that is "visible" (the part not overlapping), this is what saves the space as not the entire track needs to be visible to read it. Overlapping tracks are called bands.
 - Data therefore needs to be written sequentially, for overwriting the entire band needs to be rewritten. Random reads still perform as with CMR, making it good for large data storage and sequential workloads.
 - There are different command interface models:
     1. *Host managed* allows only for sequential write workloads, and gives control to host. No backwards compatibility with legacy storage stacks, host must handle write constraints. Device is split into many zones with most sequential zones and a few conventional zones (can be written random but are typically for metadata). Recovery of out of order writes (write pointer on device keeps track of next write location and throws error if invalid) must be handled by the host.
@@ -192,6 +192,7 @@ make -C perf
 sudo make perf_install
 # took a resource/logout for perf to work
 ```
+<<<<<<< HEAD
 
 ## 4 Configuration Benchmark on /dev/nullb*
 
@@ -254,3 +255,5 @@ echo 0 | sudo tee /sys/kernel/config/nullb/nullb0/power
 sudo rmdir /sys/kernel/config/nullb/nullb0
 sudo rmmod null_blk
 ```
+=======
+>>>>>>> ef52927977310cf88caeebd33fb605a3003ed8b1
