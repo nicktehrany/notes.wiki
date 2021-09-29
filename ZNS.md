@@ -199,7 +199,7 @@ First setting up the null block device for regular block device and then zoned b
 sudo ./nullblk.sh 4096 256 16 48
 ```
 
-# Configuration 1: Regular Block Device with f2fs
+## Configuration 1: Regular Block Device with f2fs
 
 This config will serve as the baseline config with a regular block device and f2fs mounted on it
 
@@ -218,7 +218,7 @@ Or with the [script](https://github.com/nicktehrany/zns-bench) for automation of
 ./bench.sh /mnt/f2fs config-1
 ```
 
-# Configuration 2: dm-zoned device mapper with fs
+## Configuration 2: dm-zoned device mapper with fs
 
 Installing device mapper libraries
 
@@ -245,9 +245,9 @@ sudo dmzadm --start /dev/nullb0
 
 ```
 
-# Troubleshooting
+## Troubleshooting
 
-## Creating/Deleting null_blk
+### Creating/Deleting null_blk
 
 ```bash
 # Might have to enable memory backing
