@@ -142,11 +142,11 @@ nr_zones: 8
 SLBA: 0x0        WP: 0x0        Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
 ```
 
-## Performance profiling with perf, comparing ZNS and SSD with F2FS
+## Performance profiling with perf, comparing ZNS and SSD with f2fs
 
-Using F2FS since it has support for zoned. These will be a log of all the commands for setting everything up and running the profiling.
+Using f2fs since it has support for zoned. These will be a log of all the commands for setting everything up and running the profiling.
 
-Installing F2FS, creating fs on the device, and mounting it.
+Installing f2fs, creating fs on the device, and mounting it.
 
 ```bash
 wget https://git.kernel.org/pub/scm/linux/kernel/git/jaegeuk/f2fs-tools.git/snapshot/f2fs-tools-1.14.0.tar.gz
@@ -193,8 +193,64 @@ sudo make perf_install
 # took a resource/logout for perf to work
 ```
 
-Now the actual profiling we have a small benchmark [here](https://github.com/nicktehrany/zns-bench) to create a Rocksdb db and stress it with writing. After building it we can run the perf profiling (for now simple, just looking at the extra instructions the host now has with ZNS devices and F2FS).
+## 4 Configuration Benchmark on /dev/nullb*
+
+First setting up the null block device for regular block device and then zoned block device using the script from [Zoned Storage Documentation](https://zonedstorage.io/getting-started/nullblk/#creating-a-null_blk-zoned-block-device-more-advanced-cases-configfs). We need to enable/disable zoned support in the script (set `echo` to 0 or 1), then run with
 
 ```bash
-perf stat ./zns-bench
+sudo ./nullblk.sh 4096 256 16 48
+```
+
+### Configuration 1: Regular Block Device with f2fs
+
+This config will server as the baseline config with a regular block device and f2fs mounted on it
+
+```bash
+sudo mkfs.f2fs /dev/nullb0
+sudo mount -t f2fs /dev/nullb0 /mnt/f2fs
+sudo chmod -R 777 /mnt/f2fs/
+
+# Run the benchmark with db_bench (read only 10% of total for it to not take too long)
+./db_bench --db=/mnt/f2fs --benchmarks=fillseq,fillrandom,readseq,readrandom --key_size=16 --value_size=100 --num=10000000 --reads=1000000 --use_direct_reads --use_direct_io_for_flush_and_compaction --compression_type=none
+```
+
+### Configuration 2: dm-zoned device mapper with fs
+
+Installing device mapper libraries
+
+```bash
+git clone https://github.com/westerndigitalcorporation/dm-zoned-tools
+cd dm-zoned-tools
+
+#missing package
+sudo apt install libblkid-dev libkmod-dev libudev-dev libdevmapper-dev
+
+sh ./autogen.sh
+./configure
+sudo make install
+```
+
+Now setting up device mapper
+
+```bash
+sudo modprobe dm-zoned
+sudo dmzadm --format /dev/nullb0
+sudo dmzadm --start /dev/nullb0
+
+!!! TODO: Continue!!!!!
+
+```
+### Troubleshooting
+
+#### Creating/Deleting null_blk
+
+```bash
+# Might have to enable memory backing
+sudo mkdir /sys/kernel/config/nullb/nullb0
+echo 1 | sudo tee /sys/kernel/config/nullb/nullb0/memory_backed
+
+# for removing (do this for all /dev/nullb*)
+echo 0 | sudo tee /sys/kernel/config/nullb/nullb0/power
+sudo rmdir /sys/kernel/config/nullb/nullb0
+sudo rmmod null_blk
 ```
