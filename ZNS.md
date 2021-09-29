@@ -1,11 +1,9 @@
-# Zoned NameSpace (ZNS)
-
 ## Resources
 
 1. Zoned Storage Documentation. https://zonedstorage.io/
 2. ZNS: Avoiding the Block Interface Tax for Flash-based SSDs. https://www.usenix.org/conference/atc21/presentation/bjorling
 
-## Overview
+# Overview
 
 - Address space is divided into zones, and zones need to be written sequentially with a write pointer that keeps track of the position for the next write. Data in a zone cannot be overwritten (zone must first be erased using `zone reset`)
 - SSDs implement zoned namespaces to reduce write amplification, reduce its onboard DRAM needs and improve QoS, with [NVMe Zoned NameSpace (ZNS) protocol](https://zonedstorage.io/introduction/zns/) it is added to the NVMe interface standard. Shingled Magnetic Recording (SMR) can also implement zoned storage and uses the SCSI Zoned Block Commands (ZBC) and Zoned ATA Commands (ZAC) interfaces.
@@ -15,14 +13,14 @@
     2. Can rely on Kernel ZBD support to handle device, it then provides regular POSIX system calls. (still keeps zoned access constraints application must handle, sequential and erase before rewrite).
     3. User more advanced Kernel ZBD compliant file system which hides all the constraints from the application (manages them itself), or by using a device mapper driver that will expose the device as a regular block device.
 
-## Recap, Storage interfaces
+# Recap, Storage interfaces
 
 - SCSI (Small Computer System Interface) is the standards for data transfer between computer and peripherals, however it was designed for older devices such as HDDs therefore isn't optimal for flash based devices as it assumes those are HDDs (will follow certain access patterns). Therefore it is a legacy protocol. It is broader than ATA, as it can handle many storage devices (CD, DVD, Tape, etc.)
 - ATA (Advanced Technology Attachment) is the standards for connection storage devices to the computer, and was designed for HDDs.
 - SATA (Serial ATA) is the bus interface for connecting host bus adapters to storage devices. *This is the connection interface and ATA is the protocol.*
 - NVMe (Non-Volatile Memory Express) is the specification for accessing non-volatile memories (typically attached on PCIe). Eliminates the SCSI bottleneck of only having one command queue as it has up to 64K queues that can each hold 64K requests simultaneously.
 
-## SMR
+# SMR
 
 - SMR is used in HDDs to increase areal density. With it there are no gaps between the tracks on HDD tracks (as opposed to conventional magnetic recording, CMR which needs gaps to account for track miss registrations). Tracks are than written in an overlapping manner (think of it like roof shingles), data is written sequentially then overlapped with another track to shingle it, resulting in more data that can be placed on each magnetic surface. Recording head is only partially moved after writing, as the next track is partially overlapping with the previous one, then reading can be done on the partial view of the track that is "visible" (the part not overlapping), this is what saves the space as not the entire track needs to be visible to read it. Overlapping tracks are called bands.
 - Data therefore needs to be written sequentially, for overwriting the entire band needs to be rewritten. Random reads still perform as with CMR, making it good for large data storage and sequential workloads.
@@ -37,7 +35,7 @@
     - _CLOSE ZONE_ closes a zone.
     - _FINISH ZONE_ move the write pointer of a zone to the end to prevent any more writing in the zone.
 
-## ZNS SSDs
+# ZNS SSDs
 
 - The SSD is groupred into zones, can be read out of order but must be written sequentially. With the zone abstraction the host can align the writes to sequential writes, improving performance and optimizing data placement on the storage medium. Media reliability is still managed by the device, as with conventional devices. 
 - ZNS does not support the random write zones (as ZBC and ZAC do), since NVMe supports multiple namespaces and can then expose another namespace that provides the I/O access.
@@ -45,7 +43,7 @@
 - It may define a limit on the number of active zones (open or currently being written to or partially written). This is so an application cannot take all the zones, and once it reaches its limit it must reset or finish its active zones.
 - Since NVMe can reorder write operations (that the host issued sequentially) from all the queues, which would result in errors because then it would be a random write, therefore there is a _ZONE APPEND_ operation that will specify the first logical block of a zone as the write position and the device controller will write the data within the specified zone *but at the current zone write pointer*. This allows for submitting simultaneous append operations that the device can process in any order. (Write position of the request will be returned by the append operation, so you will always know the location.)
 
-### Paper notes [2]
+## Paper notes [2]
 
 - Current SSDs have old block interface, comes with penalty of over-provisioning, DRAM usage for page mappings, garbage collection, and complex host software to avoid minimize garbage collection.
 - Zones have a _writable zone capacity_ attribute which divides the zone into writable and non-writable part. This is to align the zone space to a power of 2.
@@ -54,7 +52,7 @@
 - Can have 8-32 active zones to be able to handle device resources in case of failure (ie. power capacitors to persist data in case of failure). However this can be increased if the number of capacitors is increased or data movement to DRAM is optimized with a write back cache.
 - Linux Kernel Zoned Block Device (ZBD) subsystem provides an abstraction as a single zoned storage API from all the zoned storage device types (gives API for kernel and user-space).
 
-## Kernel Suppport
+# Kernel Suppport
 
 - Different POSIX I/O paths:
     1. *File Access Interface*, file system is modified to handle the sequential write constraints (random writes on files are transformed by the fs), this is for ZBD compliant ones, legacy ones use a device mapper driver which, as earlier stated will expose the storage device as a regular block device.
@@ -66,7 +64,7 @@
 - Current kernel support (5.9 latest) requires all zones to be of the same size (even tough that is not a requirement of the device) and must be a power of 2 logical blocks
 - Kernel page cache does not guarantee that dirty pages in the cache are going to be flushed to the device in sequential order. (use `write` with `O_DIRECT` flag)
 
-## Setup Commands
+# Setup Commands
 
 Commands for setting up emulation of ZNS SSD with qemu are [here](https://zonedstorage.io/getting-started/zns-emulation/).
 
@@ -142,7 +140,7 @@ nr_zones: 8
 SLBA: 0x0        WP: 0x0        Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
 ```
 
-## Performance profiling with perf, comparing ZNS and SSD with f2fs
+# Performance profiling with perf, comparing ZNS and SSD with f2fs
 
 Using f2fs since it has support for zoned. These will be a log of all the commands for setting everything up and running the profiling.
 
@@ -193,7 +191,7 @@ sudo make perf_install
 # took a resource/logout for perf to work
 ```
 
-## 4 Configuration Benchmark on /dev/nullb*
+# 4 Configuration Benchmark on /dev/nullb*
 
 First setting up the null block device for regular block device and then zoned block device using the script from [Zoned Storage Documentation](https://zonedstorage.io/getting-started/nullblk/#creating-a-null_blk-zoned-block-device-more-advanced-cases-configfs). We need to enable/disable zoned support in the script (set `echo` to 0 or 1), then run with
 
@@ -201,7 +199,7 @@ First setting up the null block device for regular block device and then zoned b
 sudo ./nullblk.sh 4096 256 16 48
 ```
 
-## Configuration 1: Regular Block Device with f2fs
+# Configuration 1: Regular Block Device with f2fs
 
 This config will serve as the baseline config with a regular block device and f2fs mounted on it
 
@@ -220,7 +218,7 @@ Or with the [script](https://github.com/nicktehrany/zns-bench) for automation of
 ./bench.sh /mnt/f2fs config-1
 ```
 
-## Configuration 2: dm-zoned device mapper with fs
+# Configuration 2: dm-zoned device mapper with fs
 
 Installing device mapper libraries
 
@@ -247,9 +245,9 @@ sudo dmzadm --start /dev/nullb0
 
 ```
 
-## Troubleshooting
+# Troubleshooting
 
-### Creating/Deleting null_blk
+## Creating/Deleting null_blk
 
 ```bash
 # Might have to enable memory backing
