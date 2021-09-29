@@ -214,6 +214,12 @@ sudo chmod -R 777 /mnt/f2fs/
 ./db_bench --db=/mnt/f2fs --benchmarks=fillseq,fillrandom,readseq,readrandom --key_size=16 --value_size=100 --num=10000000 --reads=1000000 --use_direct_reads --use_direct_io_for_flush_and_compaction --compression_type=none
 ```
 
+Or with the [script](https://github.com/nicktehrany/zns-bench) for automation of running multiple times on each of the configs.
+
+```bash
+./bench.sh /mnt/f2fs config-1
+```
+
 ### Configuration 2: dm-zoned device mapper with fs
 
 Installing device mapper libraries
