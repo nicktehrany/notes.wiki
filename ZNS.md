@@ -192,7 +192,6 @@ make -C perf
 sudo make perf_install
 # took a resource/logout for perf to work
 ```
-<<<<<<< HEAD
 
 ## 4 Configuration Benchmark on /dev/nullb*
 
@@ -255,5 +254,3 @@ echo 0 | sudo tee /sys/kernel/config/nullb/nullb0/power
 sudo rmdir /sys/kernel/config/nullb/nullb0
 sudo rmmod null_blk
 ```
-=======
->>>>>>> ef52927977310cf88caeebd33fb605a3003ed8b1
