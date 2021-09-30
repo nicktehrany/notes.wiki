@@ -276,9 +276,16 @@ sudo chmod -R 777 /mnt/f2fs/
 
 ## Configuration 4: Zoned device with rocksdb and ZenFS plugin
 
-```bash
-# Install zenfs
+First install ZenFS, instructions [here](https://github.com/westerndigitalcorporation/zenfs)
 
+```bash
+sudo ./nullblk.sh 4096 64 8 24
+
+# from rocksdb dir
+sudo ./plugin/zenfs/util/zenfs mkfs --zbd=nullb0 --aux-path=/tmp/zone-aux
+
+# run the benchmark
+./bench nullb0 config-4
 ```
 
 ## Troubleshooting
