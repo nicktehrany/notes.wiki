@@ -196,7 +196,7 @@ sudo make perf_install
 First setting up the null block device for regular block device and then zoned block device using the script from [Zoned Storage Documentation](https://zonedstorage.io/getting-started/nullblk/#creating-a-null_blk-zoned-block-device-more-advanced-cases-configfs). We need to enable/disable zoned support in the script (set `echo` to 0 or 1), then run with
 
 ```bash
-sudo ./nullblk.sh 4096 256 16 48
+sudo ./nullblk.sh 4096 64 8 24
 ```
 
 ## Configuration 1: Regular Block Device with f2fs
@@ -234,14 +234,50 @@ sh ./autogen.sh
 sudo make install
 ```
 
-Now setting up device mapper
+Now setting up device mapper (delete the previous device as it's not zoned or make a new one, and update the `nullblk.sh` script to use zoned devices by setting `echo 1` on zoned)
 
 ```bash
+sudo ./nullblk.sh 4096 64 8 24
+
 sudo modprobe dm-zoned
 sudo dmzadm --format /dev/nullb0
 sudo dmzadm --start /dev/nullb0
+sudo mkfs.ext4 /dev/dm-0
+sudo mount /dev/dm-0 /mnt/ext4/
+sudo chmod -R 777 /mnt/ext4/
 
-!!! TODO: Continue!!!!!
+# run benchmark
+./bench.sh /mnt/ext4 config-2
+```
+
+Cleanup:
+
+```bash
+sudo umount /dev/dm-0
+sudo dmzadm --stop /dev/nullb0
+sudo ./nullblk_delete.sh 0
+```
+
+## Configuration 3: f2fs with zoned support enabled
+
+Note: f2fs took up 2GB when mounting, therefore I had to increase the size (number of zones) to give us some usable space. Not sure why f2fs needs 2GB metadata?!
+
+```bash
+# Had to increase because f2fs was taking up entire device?!
+sudo ./nullblk.sh 4096 64 16 48
+
+sudo mkfs.f2fs -f -m /dev/nullb0
+sudo mount -t f2fs /dev/nullb0 /mnt/f2fs
+sudo chmod -R 777 /mnt/f2fs/
+
+# run benchmark
+./bench.sh /mnt/f2fs config-3
+```
+
+## Configuration 4: Zoned device with rocksdb and ZenFS plugin
+
+```bash
+# Install zenfs
 
 ```
 
