@@ -287,6 +287,108 @@ sudo ./plugin/zenfs/util/zenfs mkfs --zbd=nullb0 --aux-path=/tmp/zone-aux
 ./bench.sh nullb0 config-4
 ```
 
+# Setting up on node3
+
+Setting up installing libs for user in `$HOME/local`
+
+```bash
+mkdir local
+
+# to .bashrc add 
+export PATH=/home/nty/local/bin/:$PATH
+export LD_LIBRARY_PATH=/home/nty/local/lib/:/home/nty/local/usr/local/lib/:$LD_LIBRARY_PATH
+export CPATH=:/home/nty/local/include/:/home/nty/local/usr/local/include/:
+export PKG_CONFIG_PATH=/home/nty/local/usr/local/lib/pkgconfig/:/home/nty/local/lib/pkgconfig:$PKG_CONFIG_PATH
+```
+
+## Setting up rocksdb and zenfs
+
+
+```bash
+# Need libzbd
+git clone https://github.com/westerndigitalcorporation/libzbd
+cd libzbd
+sh ./autogen.sh
+./configure --prefix=$HOME/local
+make install
+
+# Rocksdb with zenfs
+git clone https://github.com/facebook/rocksdb.git
+cd rocksdb
+git clone https://github.com/westerndigitalcorporation/zenfs plugin/zenfs
+```
+
+Now the messy part, have to modify the Makefile as it was not picking up the AM_LINK paths
+
+```bash
+nty@node3:/home/nty/src/rocksdb$ git diff
+diff --git a/Makefile b/Makefile
+index 6c056c4ec..1a1c7ba4c 100644
+--- a/Makefile
++++ b/Makefile
+@@ -225,8 +225,8 @@ LIB_SOURCES += utilities/env_librados.cc
+ LDFLAGS += -lrados
+ endif
+
+-AM_LINK = $(AM_V_CCLD)$(CXX) -L. $(patsubst lib%.a, -l%, $(patsubst lib%.$(PLATFORM_SHARED_EXT), -l%, $^)) $(EXEC_LDFLAGS) -o $@ $(LDFLAGS) $(COVERAGEFLAGS)
+-AM_SHARE = $(AM_V_CCLD) $(CXX) $(PLATFORM_SHARED_LDFLAGS)$@ -L. $(patsubst lib%.$(PLATFORM_SHARED_EXT), -l%, $^) $(LDFLAGS) -o $@
++AM_LINK = $(AM_V_CCLD)$(CXX) -L/home/nty/local/lib -L/home/nty/local/usr/local/lib/ -L. $(patsubst lib%.a, -l%, $(patsubst lib%.$(PLATFORM_SHARED_EXT), -l%, $^)) $(EXEC_LDFLAGS) -o $@ $(LDFLAGS) $(COVERAGEFLAGS)
++AM_SHARE = $(AM_V_CCLD) $(CXX) $(PLATFORM_SHARED_LDFLAGS)$@ -L/home/nty/local/lib -L/home/nty/local/usr/local/lib/ -L. $(patsubst lib%.$(PLATFORM_SHARED_EXT), -l%, $^) $(LDFLAGS) -o $@
+
+ # Detect what platform we're building on.
+ # Export some common variables that might have been passed as Make variables
+```
+
+Now the actual install
+
+```bash
+DEBUG_LEVEL=0 ROCKSDB_PLUGINS=zenfs DESTDIR=/home/nty/local/ make -j4 db_bench install
+
+# and building zenfs
+cd plugins/zenfs/utils
+```
+
+Again modify the Makefile
+
+```bash
+nty@node3:/home/nty/src/rocksdb/plugin/zenfs/util$ git diff
+diff --git a/util/Makefile b/util/Makefile
+index e544685..4ab323a 100644
+--- a/util/Makefile
++++ b/util/Makefile
+@@ -11,7 +11,7 @@ LIBS = $(shell pkg-config --static --libs rocksdb)
+ all: $(TARGET)
+
+ $(TARGET): $(TARGET).cc
+-       $(CXX) $(CPPFLAGS) -o $(TARGET) $< $(LIBS)
++       $(CXX) $(CPPFLAGS) -L/home/nty/local/lib/ -L/home/nty/local/usr/local/lib/ -Wl,-rpath=/home/nty/local/lib -o $(TARGET) $< $(LIBS)
+
+ clean:
+        $(RM) $(TARGET)
+```
+
+Now build it
+
+```bash
+make
+```
+
+## Installing f2fs
+
+f2fs-utils can be built without installing as it also has path issues in the Makefile and don't want to deal with that, can just run the binary from there instead. Check [here](#Performance-profiling-with-perf,-comparing-ZNS-and-SSD-with-f2fs)
+
+## Installing dm-zoned
+
+```bash
+# Need some packages before
+
+
+git clone https://github.com/westerndigitalcorporation/dm-zoned-tools
+cd dm-zoned-tools
+sh ./autogen.sh
+./configure --prefix=$HOME/local
+```
+
 ## Troubleshooting
 
 ### Creating/Deleting null_blk
