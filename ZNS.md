@@ -381,12 +381,22 @@ f2fs-utils can be built without installing as it also has path issues in the Mak
 
 ```bash
 # Need some packages before
-
+sudo apt install libkmod-dev 
+# sticking to already installed libudev version
+sudo apt install libudev-dev=245.4-4ubuntu3.11
+sudo apt install libdevmapper-dev
 
 git clone https://github.com/westerndigitalcorporation/dm-zoned-tools
 cd dm-zoned-tools
 sh ./autogen.sh
 ./configure --prefix=$HOME/local
+
+make # note no need to install actually since it would go into sbin, which we do not want to include directly in user PATH
+# therefore make sure to add to PATH the path to dm-zoned-tools and place the binary in the root (it's cleaner)
+ln -s src/dmzadm .
+
+# in .bashrc
+export PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:$PATH
 ```
 
 ## Troubleshooting
