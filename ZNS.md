@@ -196,6 +196,7 @@ sudo make perf_install
 First setting up the null block device for regular block device and then zoned block device using the script from [Zoned Storage Documentation](https://zonedstorage.io/getting-started/nullblk/#creating-a-null_blk-zoned-block-device-more-advanced-cases-configfs). We need to enable/disable zoned support in the script (set `echo` to 0 or 1), then run with
 
 ```bash
+# Use nullblk.sh for regular block and nullblk_zoned.sh for zoned block device
 sudo ./nullblk.sh 4096 64 16 48
 ```
 
@@ -237,7 +238,7 @@ sudo make install
 Now setting up device mapper (delete the previous device as it's not zoned or make a new one, and update the `nullblk.sh` script to use zoned devices by setting `echo 1` on zoned)
 
 ```bash
-sudo ./nullblk.sh 4096 64 16 48
+sudo ./nullblk_zoned.sh 4096 64 16 48
 
 sudo modprobe dm-zoned
 sudo dmzadm --format /dev/nullb0
@@ -263,7 +264,7 @@ sudo ./nullblk_delete.sh 0
 Note: f2fs took up 1.9GB when mounting for 2GB device, therefore I had to increase the size (number of zones) to give us some usable space (did this for all benchmarks on new iteration). Not sure why f2fs needs 2GB metadata?!
 
 ```bash
-sudo ./nullblk.sh 4096 64 16 48
+sudo ./nullblk_zoned.sh 4096 64 16 48
 
 sudo mkfs.f2fs -f -m /dev/nullb0
 sudo mount -t f2fs /dev/nullb0 /mnt/f2fs
@@ -278,7 +279,7 @@ sudo chmod -R 777 /mnt/f2fs/
 First install ZenFS, instructions [here](https://github.com/westerndigitalcorporation/zenfs)
 
 ```bash
-sudo ./nullblk.sh 4096 64 16 48
+sudo ./nullblk_zoned.sh 4096 64 16 48
 
 # from rocksdb dir
 sudo ./plugin/zenfs/util/zenfs mkfs --zbd=nullb0 --aux-path=/tmp/zone-aux
