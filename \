@@ -1,0 +1,416 @@
+## Resources
+
+1. Zoned Storage Documentation. https://zonedstorage.io/
+2. ZNS: Avoiding the Block Interface Tax for Flash-based SSDs. https://www.usenix.org/conference/atc21/presentation/bjorling
+
+# Overview
+
+- Address space is divided into zones, and zones need to be written sequentially with a write pointer that keeps track of the position for the next write. Data in a zone cannot be overwritten (zone must first be erased using `zone reset`)
+- SSDs implement zoned namespaces to reduce write amplification, reduce its onboard DRAM needs and improve QoS, with [NVMe Zoned NameSpace (ZNS) protocol](https://zonedstorage.io/introduction/zns/) it is added to the NVMe interface standard. Shingled Magnetic Recording (SMR) can also implement zoned storage and uses the SCSI Zoned Block Commands (ZBC) and Zoned ATA Commands (ZAC) interfaces.
+- Zoned storage device added to Linux with 4.10.0 and supports (disk driver, file system, device mapper drivers), based on Zoned Block Device (ZBD) abstraction.
+- Ways of using zoned storage for applications:
+    1. If the user has no need for OS or fs to manage the zoned storage, can directly issue zone management commands using a passthrough interface (with [_libzbz library_](https://zonedstorage.io/introduction/zns/)).
+    2. Can rely on Kernel ZBD support to handle device, it then provides regular POSIX system calls. (still keeps zoned access constraints application must handle, sequential and erase before rewrite).
+    3. User more advanced Kernel ZBD compliant file system which hides all the constraints from the application (manages them itself), or by using a device mapper driver that will expose the device as a regular block device.
+
+# Recap, Storage interfaces
+
+- SCSI (Small Computer System Interface) is the standards for data transfer between computer and peripherals, however it was designed for older devices such as HDDs therefore isn't optimal for flash based devices as it assumes those are HDDs (will follow certain access patterns). Therefore it is a legacy protocol. It is broader than ATA, as it can handle many storage devices (CD, DVD, Tape, etc.)
+- ATA (Advanced Technology Attachment) is the standards for connection storage devices to the computer, and was designed for HDDs.
+- SATA (Serial ATA) is the bus interface for connecting host bus adapters to storage devices. *This is the connection interface and ATA is the protocol.*
+- NVMe (Non-Volatile Memory Express) is the specification for accessing non-volatile memories (typically attached on PCIe). Eliminates the SCSI bottleneck of only having one command queue as it has up to 64K queues that can each hold 64K requests simultaneously.
+
+# SMR
+
+- SMR is used in HDDs to increase areal density. With it there are no gaps between the tracks on HDD tracks (as opposed to conventional magnetic recording, CMR which needs gaps to account for track miss registrations). Tracks are than written in an overlapping manner (think of it like roof shingles), data is written sequentially then overlapped with another track to shingle it, resulting in more data that can be placed on each magnetic surface. Recording head is only partially moved after writing, as the next track is partially overlapping with the previous one, then reading can be done on the partial view of the track that is "visible" (the part not overlapping), this is what saves the space as not the entire track needs to be visible to read it. Overlapping tracks are called bands.
+- Data therefore needs to be written sequentially, for overwriting the entire band needs to be rewritten. Random reads still perform as with CMR, making it good for large data storage and sequential workloads.
+- There are different command interface models:
+    1. *Host managed* allows only for sequential write workloads, and gives control to host. No backwards compatibility with legacy storage stacks, host must handle write constraints. Device is split into many zones with most sequential zones and a few conventional zones (can be written random but are typically for metadata). Recovery of out of order writes (write pointer on device keeps track of next write location and throws error if invalid) must be handled by the host.
+    2. *Drive managed* handles sequential write constraints, application can do sequential and random writes. Device deals with sequential write constraints internally. 
+    3. *Host aware* offers backward compatibility with regular HDDs but with same control as host managed model.
+- With SCSI and ATA standards, there are ZBC and ZAC, respectively, with the following zone management commands:
+    - _REPORT ZONES_ for discovery of zone organization, returning list of zone descriptors with starting LBA (logical block address), size, type and condition, as well the current position of the write pointer (in host managed/aware model).
+    - _RESET ZONE WRITE POINTER_ after this all data in zone is gone and the zone can be written to from the beginning again.
+    - _OPEN ZONE_ indicate to drive that resources should be available to write to this zone until it is closed or fully written to.
+    - _CLOSE ZONE_ closes a zone.
+    - _FINISH ZONE_ move the write pointer of a zone to the end to prevent any more writing in the zone.
+
+# ZNS SSDs
+
+- The SSD is groupred into zones, can be read out of order but must be written sequentially. With the zone abstraction the host can align the writes to sequential writes, improving performance and optimizing data placement on the storage medium. Media reliability is still managed by the device, as with conventional devices. 
+- ZNS does not support the random write zones (as ZBC and ZAC do), since NVMe supports multiple namespaces and can then expose another namespace that provides the I/O access.
+- It also includes a _ZONE CAPACITY_ attribute that indicates the number of usable blocks within a zone.
+- It may define a limit on the number of active zones (open or currently being written to or partially written). This is so an application cannot take all the zones, and once it reaches its limit it must reset or finish its active zones.
+- Since NVMe can reorder write operations (that the host issued sequentially) from all the queues, which would result in errors because then it would be a random write, therefore there is a _ZONE APPEND_ operation that will specify the first logical block of a zone as the write position and the device controller will write the data within the specified zone *but at the current zone write pointer*. This allows for submitting simultaneous append operations that the device can process in any order. (Write position of the request will be returned by the append operation, so you will always know the location.)
+
+## Paper notes [2]
+
+- Current SSDs have old block interface, comes with penalty of over-provisioning, DRAM usage for page mappings, garbage collection, and complex host software to avoid minimize garbage collection.
+- Zones have a _writable zone capacity_ attribute which divides the zone into writable and non-writable part. This is to align the zone space to a power of 2.
+- No longer need FTL as it was responsible for supporting random writes and its penalties. No more write amplification, which also eliminates the need for over-provisioning.
+- With block-interface SSDs the block size is chosen so that data can be striped across several flash dies (typically 16-128 dies) giving a writable zone of hundreds MBs. Therefore low I/O queue depths should be used for achieving the smallest zone size.
+- Can have 8-32 active zones to be able to handle device resources in case of failure (ie. power capacitors to persist data in case of failure). However this can be increased if the number of capacitors is increased or data movement to DRAM is optimized with a write back cache.
+- Linux Kernel Zoned Block Device (ZBD) subsystem provides an abstraction as a single zoned storage API from all the zoned storage device types (gives API for kernel and user-space).
+
+# Kernel Suppport
+
+- Different POSIX I/O paths:
+    1. *File Access Interface*, file system is modified to handle the sequential write constraints (random writes on files are transformed by the fs), this is for ZBD compliant ones, legacy ones use a device mapper driver which, as earlier stated will expose the storage device as a regular block device.
+    2. *Raw Block Access Interface*, raw block device file access. (again with legacy using a device mapper driver)
+- Additional interfaces for applications that already comply with sequential write constraints:
+    1. *File Access Interface*, implemented in zonefs (sequential writes still responsibility of application)
+    2. *Zoned Raw Block Access Interface*, no driver to handle constraints, application will open device file for the device and can retrieve info and do management.
+    3. *Passthrough Device Access Interface*, provided by SCSI driver and NVMe driver to send commands directly to device without the kernel (only minimal inference). Application must handle device constraints.
+- Current kernel support (5.9 latest) requires all zones to be of the same size (even tough that is not a requirement of the device) and must be a power of 2 logical blocks
+- Kernel page cache does not guarantee that dirty pages in the cache are going to be flushed to the device in sequential order. (use `write` with `O_DIRECT` flag)
+
+# Setup Commands
+
+Commands for setting up emulation of ZNS SSD with qemu are [here](https://zonedstorage.io/getting-started/zns-emulation/).
+
+```bash
+wget https://download.qemu.org/qemu-6.1.0.tar.xz
+tar xvJf qemu-6.1.0.tar.xz
+cd qemu-6.1.0
+mkdir build
+cd build
+../configure --target-list=x86_64-softmmu --enable-kvm --enable-linux-aio --enable-trace-backends=log --disable-werror --disable-gtk
+make -j
+```
+
+qemu start script (create the backing files for the devices with the according sizes):
+
+```bash
+#!/bin/bash
+set -e
+
+QEMU_HOME=/home/nty/src/qemu-6.1.0/
+U20_IMG=/home/nty/xfs/nty/ubuntu-20.04-zns-for-nick.qcow
+ZNS=/home/nty/xfs/nty/znsssd-1G.img
+#ZNS=/home/nty/xfs/nty/znsssd-8M.img
+NVME=/home/nty/xfs/nty/nvmessd-1G.img
+
+sudo $QEMU_HOME/build/qemu-system-x86_64 -name qemuzns -m 4G --enable-kvm -cpu host -smp 2 \
+        -hda $U20_IMG \
+        -net user,hostfwd=tcp::8888-:22,hostfwd=tcp::3333-:3000 -net nic \
+        -drive file=$ZNS,id=zns-device,format=raw,if=none \
+        -drive file=$NVME,id=nvme-device,format=raw,if=none \
+        -device nvme,serial=zns-dev,id=nvme2,zoned.zasl=5\
+        -device nvme,drive=nvme-device,serial=nvme-dev,physical_block_size=4096,logical_block_size=4096\
+        -device nvme-ns,drive=zns-device,bus=nvme2,nsid=1,logical_block_size=4096,physical_block_size=4096,zoned=true,zoned.zone_size=8M,zoned.zone_capacity=7M,zoned.max_open=0,zoned.max_active=0,uuid=5e40ec5f-eeb6-4317-bc5e-c919796a5f79
+```
+
+Start VNC server and create ssh tunnel and connect with remmina on localhost (or ssh on localhost)
+
+```bash
+# update name and port
+ssh node -L port:localhost:port
+
+# Pay attention to username! Use what the vm has set up as login credential
+ssh -p 8888 atr@localhost
+```
+
+Now running some simple commands with nvme cli
+
+```bash
+atr@stosys-qemu-vm:~$ echo "hello world" | sudo nvme zns zone-append /dev/nvme0n1 -z 4096
+Success appended data to LBA 0
+atr@stosys-qemu-vm:~$ sudo nvme zns report-zones /dev/nvme0n1 -d 8
+nr_zones: 8
+SLBA: 0x0        WP: 0x1        Cap: 0x100      State: IMP_OPENED   Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x100      WP: 0x100      Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x200      WP: 0x200      Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x300      WP: 0x300      Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x400      WP: 0x400      Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x500      WP: 0x500      Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x600      WP: 0x600      Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x700      WP: 0x700      Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+atr@stosys-qemu-vm:~$ sudo nvme read /dev/nvme0n1 -z 4096
+hello world
+read: Success
+atr@stosys-qemu-vm:~$ sudo nvme zns close-zone /dev/nvme0n1
+zns-close-zone: Success, action:1 zone:0 all:0 nsid:1
+atr@stosys-qemu-vm:~$ sudo nvme zns report-zones /dev/nvme0n1 -d 1
+nr_zones: 8
+SLBA: 0x0        WP: 0x1        Cap: 0x100      State: CLOSED       Type: SEQWRITE_REQ   Attrs: 0x0
+atr@stosys-qemu-vm:~$ sudo nvme zns reset-zone /dev/nvme0n1 -a
+zns-reset-zone: Success, action:4 zone:0 all:1 nsid:1
+atr@stosys-qemu-vm:~$ sudo nvme zns report-zones /dev/nvme0n1 -d 1
+nr_zones: 8
+SLBA: 0x0        WP: 0x0        Cap: 0x100      State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+```
+
+# Performance profiling with perf, comparing ZNS and SSD with f2fs
+
+Using f2fs since it has support for zoned. These will be a log of all the commands for setting everything up and running the profiling.
+
+Installing f2fs, creating fs on the device, and mounting it.
+
+```bash
+wget https://git.kernel.org/pub/scm/linux/kernel/git/jaegeuk/f2fs-tools.git/snapshot/f2fs-tools-1.14.0.tar.gz
+tar xvf f2fs-tools-1.14.0.tar.gz
+cd f2fs-tools-1.14.0
+./autogen.sh
+./configure
+make
+sudo make install
+
+# mkfs only checks in /usr/lib not in /usr/local/lib
+sudo ln -s /usr/local/lib/libf2fs.so.8 /usr/lib
+
+# Changing the I/O scheduler to work with zoned devices
+sudo su
+echo mq-deadline > /sys/block/nvme0n1/queue/scheduler
+
+# make the f2fs file system (Make sure zoned and ssd are big enough and zoned
+# has > 0 segments per section, if no segments floating point exception, or with
+# not big enough nvmessd fsync error because pages are lost, shown in dmesg)
+sudo mkfs.f2fs -f -m -c /dev/nvme0n1 /dev/nvme1n1
+sudo mount -t f2fs /dev/nvme1n1 /mnt/f2fs/
+
+# to not require sudo for /mnt/f2fs access
+sudo chmod -R 777 /mnt/f2fs/
+
+# For f2fs on regular ssd (to do comparison later)
+sudo mkfs.f2fs /dev/nvme1n1
+sudo mount /dev/nvme1n1 /mnt/f2fs/
+sudo chmod -R 777 /mnt/f2fs/
+```
+
+For setting up perf to then do performance profiling
+
+```bash
+# Couldn't find packages or deb files for perf-5.12 (and linux-tools-5.12.0+) so building from sources
+wget https://github.com/torvalds/linux/archive/refs/tags/v5.12.tar.gz
+tar xvf v5.12.tar.gz
+cd linux-5.12/tools/
+# one missing package
+sudo apt install flex
+make -C perf
+sudo make perf_install
+# took a resource/logout for perf to work
+```
+
+# 4 Configuration Benchmark on /dev/nullb*
+
+First setting up the null block device for regular block device and then zoned block device using the script from [Zoned Storage Documentation](https://zonedstorage.io/getting-started/nullblk/#creating-a-null_blk-zoned-block-device-more-advanced-cases-configfs). We need to enable/disable zoned support in the script (set `echo` to 0 or 1), then run with
+
+```bash
+# Use nullblk.sh for regular block and nullblk_zoned.sh for zoned block device
+sudo ./nullblk.sh 4096 64 16 48
+```
+
+## Configuration 1: Regular Block Device with f2fs
+
+This config will serve as the baseline config with a regular block device and f2fs mounted on it
+
+```bash
+sudo mkfs.f2fs /dev/nullb0
+sudo mount -t f2fs /dev/nullb0 /mnt/f2fs
+sudo chmod -R 777 /mnt/f2fs/
+
+# Run the benchmark with db_bench (read only 10% of total for it to not take too long)
+./db_bench --db=/mnt/f2fs --benchmarks=fillseq,fillrandom,readseq,readrandom --key_size=16 --value_size=100 --num=10000000 --reads=1000000 --use_direct_reads --use_direct_io_for_flush_and_compaction --compression_type=none
+```
+
+Or with the [script](https://github.com/nicktehrany/zns-bench) for automation of running multiple times on each of the configs.
+
+```bash
+./bench.sh /mnt/f2fs config-1
+```
+
+## Configuration 2: dm-zoned device mapper with fs
+
+Installing device mapper libraries
+
+```bash
+git clone https://github.com/westerndigitalcorporation/dm-zoned-tools
+cd dm-zoned-tools
+
+#missing package
+sudo apt install libblkid-dev libkmod-dev libudev-dev libdevmapper-dev
+
+sh ./autogen.sh
+./configure
+sudo make install
+```
+
+Now setting up device mapper (delete the previous device as it's not zoned or make a new one, and update the `nullblk.sh` script to use zoned devices by setting `echo 1` on zoned)
+
+```bash
+sudo ./nullblk_zoned.sh 4096 64 16 48
+
+sudo modprobe dm-zoned
+sudo dmzadm --format /dev/nullb0
+sudo dmzadm --start /dev/nullb0
+sudo mkfs.ext4 /dev/dm-0
+sudo mount /dev/dm-0 /mnt/ext4/
+sudo chmod -R 777 /mnt/ext4/
+
+# run benchmark
+./bench.sh /mnt/ext4 config-2
+```
+
+Cleanup:
+
+```bash
+sudo umount /dev/dm-0
+sudo dmzadm --stop /dev/nullb0
+sudo ./nullblk_delete.sh 0
+```
+
+## Configuration 3: f2fs with zoned support enabled
+
+Note: f2fs took up 1.9GB when mounting for 2GB device, therefore I had to increase the size (number of zones) to give us some usable space (did this for all benchmarks on new iteration). Not sure why f2fs needs 2GB metadata?!
+
+```bash
+sudo ./nullblk_zoned.sh 4096 64 16 48
+
+sudo mkfs.f2fs -f -m /dev/nullb0
+sudo mount -t f2fs /dev/nullb0 /mnt/f2fs
+sudo chmod -R 777 /mnt/f2fs/
+
+# run benchmark
+./bench.sh /mnt/f2fs config-3
+```
+
+## Configuration 4: Zoned device with rocksdb and ZenFS plugin
+
+First install ZenFS, instructions [here](https://github.com/westerndigitalcorporation/zenfs)
+
+```bash
+sudo ./nullblk_zoned.sh 4096 64 16 48
+
+# from rocksdb dir
+sudo ./plugin/zenfs/util/zenfs mkfs --zbd=nullb0 --aux-path=/tmp/zone-aux
+
+# run the benchmark
+./bench.sh nullb0 config-4
+```
+
+# Setting up on node3
+
+Setting up installing libs for user in `$HOME/local`
+
+```bash
+mkdir local
+
+# to .bashrc add 
+export PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:$PATH
+export LD_LIBRARY_PATH=/home/nty/local/lib/:/home/nty/local/usr/local/lib/:$LD_LIBRARY_PATH
+export CPATH=:/home/nty/local/include/:/home/nty/local/usr/local/include/:
+export PKG_CONFIG_PATH=/home/nty/local/usr/local/lib/pkgconfig/:/home/nty/local/lib/pkgconfig:$PKG_CONFIG_PATH
+```
+
+## Setting up rocksdb and zenfs
+
+
+```bash
+# Need libzbd
+git clone https://github.com/westerndigitalcorporation/libzbd
+cd libzbd
+sh ./autogen.sh
+./configure --prefix=$HOME/local
+make install
+
+# Rocksdb with zenfs
+git clone https://github.com/facebook/rocksdb.git
+cd rocksdb
+git clone https://github.com/westerndigitalcorporation/zenfs plugin/zenfs
+```
+
+Now the messy part, have to modify the Makefile as it was not picking up the AM_LINK paths
+
+```bash
+nty@node3:/home/nty/src/rocksdb$ git diff
+diff --git a/Makefile b/Makefile
+index 6c056c4ec..1a1c7ba4c 100644
+--- a/Makefile
++++ b/Makefile
+@@ -225,8 +225,8 @@ LIB_SOURCES += utilities/env_librados.cc
+ LDFLAGS += -lrados
+ endif
+
+-AM_LINK = $(AM_V_CCLD)$(CXX) -L. $(patsubst lib%.a, -l%, $(patsubst lib%.$(PLATFORM_SHARED_EXT), -l%, $^)) $(EXEC_LDFLAGS) -o $@ $(LDFLAGS) $(COVERAGEFLAGS)
+-AM_SHARE = $(AM_V_CCLD) $(CXX) $(PLATFORM_SHARED_LDFLAGS)$@ -L. $(patsubst lib%.$(PLATFORM_SHARED_EXT), -l%, $^) $(LDFLAGS) -o $@
++AM_LINK = $(AM_V_CCLD)$(CXX) -L/home/nty/local/lib -L/home/nty/local/usr/local/lib/ -L. $(patsubst lib%.a, -l%, $(patsubst lib%.$(PLATFORM_SHARED_EXT), -l%, $^)) $(EXEC_LDFLAGS) -o $@ $(LDFLAGS) $(COVERAGEFLAGS)
++AM_SHARE = $(AM_V_CCLD) $(CXX) $(PLATFORM_SHARED_LDFLAGS)$@ -L/home/nty/local/lib -L/home/nty/local/usr/local/lib/ -L. $(patsubst lib%.$(PLATFORM_SHARED_EXT), -l%, $^) $(LDFLAGS) -o $@
+
+ # Detect what platform we're building on.
+ # Export some common variables that might have been passed as Make variables
+```
+
+Now the actual install
+
+```bash
+DEBUG_LEVEL=0 ROCKSDB_PLUGINS=zenfs DESTDIR=/home/nty/local/ make -j4 db_bench install
+
+# and building zenfs
+cd plugins/zenfs/utils
+```
+
+Again modify the Makefile
+
+```bash
+nty@node3:/home/nty/src/rocksdb/plugin/zenfs/util$ git diff
+diff --git a/util/Makefile b/util/Makefile
+index e544685..4ab323a 100644
+--- a/util/Makefile
++++ b/util/Makefile
+@@ -11,7 +11,7 @@ LIBS = $(shell pkg-config --static --libs rocksdb)
+ all: $(TARGET)
+
+ $(TARGET): $(TARGET).cc
+-       $(CXX) $(CPPFLAGS) -o $(TARGET) $< $(LIBS)
++       $(CXX) $(CPPFLAGS) -L/home/nty/local/lib/ -L/home/nty/local/usr/local/lib/ -Wl,-rpath=/home/nty/local/lib -o $(TARGET) $< $(LIBS)
+
+ clean:
+        $(RM) $(TARGET)
+```
+
+Now build it
+
+```bash
+make
+```
+
+## Installing f2fs
+
+f2fs-utils can be built without installing as it also has path issues in the Makefile and don't want to deal with that, can just run the binary from there instead. Check [here](#Performance-profiling-with-perf,-comparing-ZNS-and-SSD-with-f2fs)
+
+## Installing dm-zoned
+
+```bash
+# Need some packages before
+sudo apt install libkmod-dev 
+# sticking to already installed libudev version
+sudo apt install libudev-dev=245.4-4ubuntu3.11
+sudo apt install libdevmapper-dev
+
+git clone https://github.com/westerndigitalcorporation/dm-zoned-tools
+cd dm-zoned-tools
+sh ./autogen.sh
+./configure --prefix=$HOME/local
+
+make # note no need to install actually since it would go into sbin, which we do not want to include directly in user PATH
+# therefore make sure to add to PATH the path to dm-zoned-tools and place the binary in the root (it's cleaner)
+ln -s src/dmzadm .
+
+# in .bashrc
+export PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:$PATH
+```
+
+## Troubleshooting
+
+### Creating/Deleting null_blk
+
+```bash
+# Might have to enable memory backing
+sudo mkdir /sys/kernel/config/nullb/nullb0
+echo 1 | sudo tee /sys/kernel/config/nullb/nullb0/memory_backed
+
+# for removing (do this for all /dev/nullb*)
+echo 0 | sudo tee /sys/kernel/config/nullb/nullb0/power
+sudo rmdir /sys/kernel/config/nullb/nullb0
+sudo rmmod null_blk
+```

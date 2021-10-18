@@ -243,12 +243,12 @@ sudo ./nullblk_zoned.sh 4096 64 16 48
 sudo modprobe dm-zoned
 sudo dmzadm --format /dev/nullb0
 sudo dmzadm --start /dev/nullb0
-sudo mkfs.ext4 /dev/dm-0
-sudo mount /dev/dm-0 /mnt/ext4/
-sudo chmod -R 777 /mnt/ext4/
+sudo mkfs.f2fs /dev/dm-0
+sudo mount -t f2fs /dev/dm-0 /mnt/f2fs/
+sudo chmod -R 777 /mnt/f2fs/
 
 # run benchmark
-./bench.sh /mnt/ext4 config-2
+./bench.sh /mnt/f2fs config-2
 ```
 
 Cleanup:
@@ -296,7 +296,7 @@ Setting up installing libs for user in `$HOME/local`
 mkdir local
 
 # to .bashrc add 
-export PATH=/home/nty/local/bin/:$PATH
+export PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:$PATH
 export LD_LIBRARY_PATH=/home/nty/local/lib/:/home/nty/local/usr/local/lib/:$LD_LIBRARY_PATH
 export CPATH=:/home/nty/local/include/:/home/nty/local/usr/local/include/:
 export PKG_CONFIG_PATH=/home/nty/local/usr/local/lib/pkgconfig/:/home/nty/local/lib/pkgconfig:$PKG_CONFIG_PATH
