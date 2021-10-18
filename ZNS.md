@@ -168,13 +168,9 @@ echo mq-deadline > /sys/block/nvme0n1/queue/scheduler
 sudo mkfs.f2fs -f -m -c /dev/nvme0n1 /dev/nvme1n1
 sudo mount -t f2fs /dev/nvme1n1 /mnt/f2fs/
 
-# to not require sudo for /mnt/f2fs access
-sudo chmod -R 777 /mnt/f2fs/
-
 # For f2fs on regular ssd (to do comparison later)
 sudo mkfs.f2fs /dev/nvme1n1
 sudo mount /dev/nvme1n1 /mnt/f2fs/
-sudo chmod -R 777 /mnt/f2fs/
 ```
 
 For setting up perf to then do performance profiling
@@ -200,6 +196,8 @@ First setting up the null block device for regular block device and then zoned b
 sudo ./nullblk.sh 4096 64 16 48
 ```
 
+For installing libs in `$HOME/local` check instructions for running on node 3, below this section. Running commands are still the same (so use section right under this).
+
 ## Configuration 1: Regular Block Device with f2fs
 
 This config will serve as the baseline config with a regular block device and f2fs mounted on it
@@ -207,7 +205,6 @@ This config will serve as the baseline config with a regular block device and f2
 ```bash
 sudo mkfs.f2fs /dev/nullb0
 sudo mount -t f2fs /dev/nullb0 /mnt/f2fs
-sudo chmod -R 777 /mnt/f2fs/
 
 # Run the benchmark with db_bench (read only 10% of total for it to not take too long)
 ./db_bench --db=/mnt/f2fs --benchmarks=fillseq,fillrandom,readseq,readrandom --key_size=16 --value_size=100 --num=10000000 --reads=1000000 --use_direct_reads --use_direct_io_for_flush_and_compaction --compression_type=none
@@ -245,7 +242,6 @@ sudo dmzadm --format /dev/nullb0
 sudo dmzadm --start /dev/nullb0
 sudo mkfs.f2fs /dev/dm-0
 sudo mount -t f2fs /dev/dm-0 /mnt/f2fs/
-sudo chmod -R 777 /mnt/f2fs/
 
 # run benchmark
 ./bench.sh /mnt/f2fs config-2
@@ -268,7 +264,6 @@ sudo ./nullblk_zoned.sh 4096 64 16 48
 
 sudo mkfs.f2fs -f -m /dev/nullb0
 sudo mount -t f2fs /dev/nullb0 /mnt/f2fs
-sudo chmod -R 777 /mnt/f2fs/
 
 # run benchmark
 ./bench.sh /mnt/f2fs config-3
@@ -399,6 +394,25 @@ ln -s src/dmzadm .
 # in .bashrc
 export PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:$PATH
 ```
+
+## Running on node3
+
+Typically need to run things as sudo so need to pass env variables of `$HOME/local/*` dirs to sudo
+
+```bash
+# For rocksdb pass LD_LIBRARY_PATH
+sudo env LD_LIBRARY_PATH=/home/nty/local/lib/:/home/nty/local/usr/local/lib/:$LD_LIBRARY_PATH ./db_bench ....
+
+# For dm-mapper
+sudo env PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:$PATH dmzadm --format /dev/nullb0
+sudo env PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:$PATH dmzadm --start /dev/nullb0
+sudo env PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:$PATH dmzadm --stop /dev/nullb0
+
+# For mkfs.f2fs
+sudo env PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:$PATH mkfs.f2fs /dev/nullb0
+
+```
+
 
 ## Troubleshooting
 
