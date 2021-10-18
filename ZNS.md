@@ -207,13 +207,13 @@ sudo mkfs.f2fs /dev/nullb0
 sudo mount -t f2fs /dev/nullb0 /mnt/f2fs
 
 # Run the benchmark with db_bench (read only 10% of total for it to not take too long)
-./db_bench --db=/mnt/f2fs --benchmarks=fillseq,fillrandom,readseq,readrandom --key_size=16 --value_size=100 --num=10000000 --reads=1000000 --use_direct_reads --use_direct_io_for_flush_and_compaction --compression_type=none
+./db_bench --db=/mnt/f2fs --benchmarks=fillseq,fillrandom,readseq,readrandom --key_size=16 --value_size=100 --num=1000000 --reads=100000 --use_direct_reads --use_direct_io_for_flush_and_compaction --compression_type=none
 ```
 
 Or with the [script](https://github.com/nicktehrany/zns-bench) for automation of running multiple times on each of the configs.
 
 ```bash
-./bench.sh /mnt/f2fs config-1
+./bench.sh -m /mnt/f2fs -c 1
 ```
 
 ## Configuration 2: dm-zoned device mapper with fs
@@ -244,7 +244,7 @@ sudo mkfs.f2fs /dev/dm-0
 sudo mount -t f2fs /dev/dm-0 /mnt/f2fs/
 
 # run benchmark
-./bench.sh /mnt/f2fs config-2
+./bench.sh -m /mnt/f2fs -c 2
 ```
 
 Cleanup:
@@ -266,7 +266,7 @@ sudo mkfs.f2fs -f -m /dev/nullb0
 sudo mount -t f2fs /dev/nullb0 /mnt/f2fs
 
 # run benchmark
-./bench.sh /mnt/f2fs config-3
+./bench.sh -m /mnt/f2fs -c 3
 ```
 
 ## Configuration 4: Zoned device with rocksdb and ZenFS plugin
@@ -280,7 +280,7 @@ sudo ./nullblk_zoned.sh 4096 64 16 48
 sudo ./plugin/zenfs/util/zenfs mkfs --zbd=nullb0 --aux-path=/tmp/zone-aux
 
 # run the benchmark
-./bench.sh nullb0 config-4
+./bench.sh -m nullb0 -c 4
 ```
 
 # Setting up on node3
@@ -291,7 +291,7 @@ Setting up installing libs for user in `$HOME/local`
 mkdir local
 
 # to .bashrc add 
-export PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:$PATH
+export PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:/home/nty/src/linux-5.4/tools/perf/:$PATH 
 export LD_LIBRARY_PATH=/home/nty/local/lib/:/home/nty/local/usr/local/lib/:$LD_LIBRARY_PATH
 export CPATH=:/home/nty/local/include/:/home/nty/local/usr/local/include/:
 export PKG_CONFIG_PATH=/home/nty/local/usr/local/lib/pkgconfig/:/home/nty/local/lib/pkgconfig:$PKG_CONFIG_PATH
@@ -413,6 +413,60 @@ sudo env PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f
 
 ```
 
+## Running with perf profiling
+
+Need to install perf for kenel 5.4, from sources.
+
+Gives this error when running `make -C perf` in `linux-5.4/tools`
+
+```bash
+Warning: Kernel ABI header at 'tools/arch/arm64/include/uapi/asm/unistd.h' differs from latest version at 'arch/arm64/include/uapi/asm/unistd.h'
+diff -u tools/arch/arm64/include/uapi/asm/unistd.h arch/arm64/include/uapi/asm/unistd.h
+
+...
+
+util/srcline.c:200:7: error: implicit declaration of function ‘bfd_get_section_flags’; did you mean ‘bfd_set_section_flags’? [-Werror=implicit-function-declaration]
+200 |  if ((bfd_get_section_flags(abfd, section) & SEC_ALLOC) == 0)
+|       ^~~~~~~~~~~~~~~~~~~~~
+|       bfd_set_section_flags
+util/srcline.c:200:7: error: nested extern declaration of ‘bfd_get_section_flags’ [-Werror=nested-externs]
+util/srcline.c:204:8: error: implicit declaration of function ‘bfd_get_section_vma’; did you mean ‘bfd_set_section_vma’? [-Werror=implicit-function-declaration]
+204 |  vma = bfd_get_section_vma(abfd, section);
+|        ^~~~~~~~~~~~~~~~~~~
+|        bfd_set_section_vma
+util/srcline.c:204:8: error: nested extern declaration of ‘bfd_get_section_vma’ [-Werror=nested-externs]
+util/srcline.c:205:9: error: implicit declaration of function ‘bfd_get_section_size’; did you mean ‘bfd_set_section_size’? [-Werror=implicit-function-declaration]
+205 |  size = bfd_get_section_size(section);
+|         ^~~~~~~~~~~~~~~~~~~~
+|         bfd_set_section_size
+util/srcline.c:205:9: error: nested extern declaration of ‘bfd_get_section_size’ [-Werror=nested-externs]
+```
+
+This is due to binutils having changed APIs in 2.34 version (check version with ld -v). See [bug report](https://bugs.gentoo.org/707830), [bug tracker](https://bugs.gentoo.org/707898), and [workaround](https://wiki.gentoo.org/wiki/Project:Toolchain/Binutils_2.34_porting_notes/undefined_reference_to_bfd_get_section_*)
+
+We fix this by doing
+
+```c
+diff -u old_srcline.c srcline.c
+--- old_srcline.c       2021-10-18 14:24:06.116438919 +0200
++++ srcline.c   2021-10-18 14:23:48.880311405 +0200
+@@ -197,12 +197,12 @@
+        if (a2l->found)
+                return;
+
+-       if ((bfd_get_section_flags(abfd, section) & SEC_ALLOC) == 0)
++       if ((bfd_section_flags(section) & SEC_ALLOC) == 0)
+                return;
+
+        pc = a2l->addr;
+-       vma = bfd_get_section_vma(abfd, section);
+-       size = bfd_get_section_size(section);
++       vma = bfd_section_vma(section);
++       size = bfd_section_size(section);
+
+        if (pc < vma || pc >= vma + size)
+                return;
+```
 
 ## Troubleshooting
 
