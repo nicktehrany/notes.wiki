@@ -206,8 +206,8 @@ This config will serve as the baseline config with a regular block device and f2
 sudo mkfs.f2fs /dev/nullb0
 sudo mount -t f2fs /dev/nullb0 /mnt/f2fs
 
-# Run the benchmark with db_bench (read only 10% of total for it to not take too long)
-./db_bench --db=/mnt/f2fs --benchmarks=fillseq,fillrandom,readseq,readrandom --key_size=16 --value_size=100 --num=1000000 --reads=100000 --use_direct_reads --use_direct_io_for_flush_and_compaction --compression_type=none
+# Run the benchmark with db_bench
+./db_bench --db=/mnt/f2fs --benchmarks=fillseq,fillrandom,readseq,readrandom --key_size=16 --value_size=100 --num=1000000 --reads=1000000 --use_direct_reads --use_direct_io_for_flush_and_compaction --compression_type=none
 ```
 
 Or with the [script](https://github.com/nicktehrany/zns-bench) for automation of running multiple times on each of the configs.
@@ -304,6 +304,7 @@ export PKG_CONFIG_PATH=/home/nty/local/usr/local/lib/pkgconfig/:/home/nty/local/
 # Need libzbd
 git clone https://github.com/westerndigitalcorporation/libzbd
 cd libzbd
+git checkout tags/v1.4.0
 sh ./autogen.sh
 ./configure --prefix=$HOME/local
 make install
@@ -311,6 +312,9 @@ make install
 # Rocksdb with zenfs
 git clone https://github.com/facebook/rocksdb.git
 cd rocksdb
+
+# checkout the correct version
+git checkout tags/v6.20.3
 git clone https://github.com/westerndigitalcorporation/zenfs plugin/zenfs
 ```
 
@@ -338,7 +342,7 @@ index 6c056c4ec..1a1c7ba4c 100644
 Now the actual install
 
 ```bash
-DEBUG_LEVEL=0 ROCKSDB_PLUGINS=zenfs DESTDIR=/home/nty/local/ make -j4 db_bench install
+DEBUG_LEVEL=0 ROCKSDB_PLUGINS=zenfs PREFIX=/home/nty/local/ make -j4 db_bench install
 
 # and building zenfs
 cd plugins/zenfs/utils
@@ -442,7 +446,7 @@ util/srcline.c:205:9: error: implicit declaration of function ‘bfd_get_section
 util/srcline.c:205:9: error: nested extern declaration of ‘bfd_get_section_size’ [-Werror=nested-externs]
 ```
 
-This is due to binutils having changed APIs in 2.34 version (check version with ld -v). See [bug report](https://bugs.gentoo.org/707830), [bug tracker](https://bugs.gentoo.org/707898), and [workaround](https://wiki.gentoo.org/wiki/Project:Toolchain/Binutils_2.34_porting_notes/undefined_reference_to_bfd_get_section_*)
+This is due to binutils having changed APIs in 2.34 version (check version with `ld -v`). See [bug report](https://bugs.gentoo.org/707830), [bug tracker](https://bugs.gentoo.org/707898), and [workaround](https://wiki.gentoo.org/wiki/Project:Toolchain/Binutils_2.34_porting_notes/undefined_reference_to_bfd_get_section_*)
 
 We fix this by doing
 
@@ -467,6 +471,8 @@ diff -u old_srcline.c srcline.c
         if (pc < vma || pc >= vma + size)
                 return;
 ```
+
+Then just run `make -C perf` and add it to the `$PATH`.
 
 ## Troubleshooting
 
