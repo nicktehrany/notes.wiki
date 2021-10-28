@@ -316,6 +316,11 @@ cd rocksdb
 # checkout the correct version
 git checkout tags/v6.20.3
 git clone https://github.com/westerndigitalcorporation/zenfs plugin/zenfs
+
+# gotta checkout same commit as on qemu
+cd plugins/zenfs
+git checkout 76101d1e2b23eaaffccadf979202e3a66191baac
+cd ../..
 ```
 
 Now the messy part, have to modify the Makefile as it was not picking up the AM_LINK paths
@@ -399,6 +404,30 @@ ln -s src/dmzadm .
 export PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:$PATH
 ```
 
+## Installing libnvme and nvme-cli
+
+libnvme
+
+```bash
+git clone https://github.com/linux-nvme/libnvme
+cd libnvme
+meson .build --prefix=/home/nty/local
+cd .build
+ninja
+meson install
+```
+
+nvme-cli
+
+```bash
+git clone https://github.com/linux-nvme/nvme-cli
+cd nvme-cli
+make
+
+# Add it to path
+export PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:/home/nty/src/linux-5.4/tools/perf/:/home/nty/src/nvme-cli/:$PATH
+```
+
 ## Running on node3
 
 Typically need to run things as sudo so need to pass env variables of `$HOME/local/*` dirs to sudo
@@ -415,6 +444,8 @@ sudo env PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f
 # For mkfs.f2fs
 sudo env PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:$PATH mkfs.f2fs /dev/nullb0
 
+# OR just add an alias to make stuff easier
+alias sudo='sudo env "LD_LIBRARY_PATH=/home/nty/local/lib/:/home/nty/local/usr/local/lib/:$LD_LIBRARY_PATH" "PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:$PATH"'
 ```
 
 ## Running with perf profiling
@@ -473,6 +504,40 @@ diff -u old_srcline.c srcline.c
 ```
 
 Then just run `make -C perf` and add it to the `$PATH`.
+
+### Fio Benchmark
+
+```bash
+git clone https://github.com/axboe/fio
+cd fio
+./configure --prefix=/home/nty/local
+make
+make install
+```
+
+Running now (gotta mount configs, instructions were mentioned above this in Section: 4 Configuration Benchmark on /dev/nullb\*)
+
+```bash
+# For regular block device run this on nullblk
+sudo fio --name=zns-fio --filename=/dev/nullb0 --direct=1 --size=1G --ioengine=libaio --iodepth=8 --rw=write --bs=4K  --runtime=30s --time_based --thread=1
+
+# For zoned block device, figure out starting LBA of first sequential zone, use this as --offset for fio
+sudo blkzone report /dev/nullb0
+sudo fio --name=zns-fio --filename=/dev/nullb0 --direct=1 --zonemode=zbd --offset=2097152 --size=1G --ioengine=libaio --iodepth=8 --rw=write --bs=4K --runtime=30s --time_based --thread=1
+
+# Config-[1-3]
+sudo fio --name=zns-fio --filename=/dev/zns-bench/fio-bench --direct=1 --size=1G --ioengine=libaio --iodepth=8 --rw=write --bs=4K  --runtime=30s --time_based --thread=1
+```
+
+## Running 4-config Benchmarks on node3 with real ZNS hardware
+
+This set of commands will give the setup and running of the 4-configs benchmarks for real ZNS hardware on node3. It will include some basic nvme testing commands to see I/O performance and get to know the device.
+
+### Config-2
+
+```bash
+// TODO!
+```
 
 ## Troubleshooting
 
