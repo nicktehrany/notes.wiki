@@ -531,12 +531,12 @@ sudo fio --name=zns-fio --filename=/dev/zns-bench/fio-bench --direct=1 --size=1G
 
 ## Running 4-config Benchmarks on node3 with real ZNS hardware
 
-This set of commands will give the setup and running of the 4-configs benchmarks for real ZNS hardware on node3. It will include some basic nvme testing commands to see I/O performance and get to know the device.
+This set of commands will give the setup and running of the 4-configs benchmarks for real ZNS hardware on node3. It will include some basic nvme testing commands to see I/O performance and get to know the device, as well as the fio and db_bench benchmarks.
 
 ### Config-2
 
 ```bash
-// TODO!
+
 ```
 
 ## Troubleshooting
