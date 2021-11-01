@@ -533,10 +533,59 @@ sudo fio --name=zns-fio --filename=/dev/zns-bench/fio-bench --direct=1 --size=1G
 
 This set of commands will give the setup and running of the 4-configs benchmarks for real ZNS hardware on node3. It will include some basic nvme testing commands to see I/O performance and get to know the device, as well as the fio and db_bench benchmarks.
 
-### Config-2
+### /dev/nvm1n2 the zoned device
 
 ```bash
+# doing some writing with nvme commands (-z is block_size)
+nty@node3:~$ echo "hello world" | sudo nvme zns zone-append /dev/nvme1n2 -z 4096
+Success appended data to LBA 0
+nty@node3:~$ sudo nvme read /dev/nvme1n2 -z 4096
+hello world
+read: Success
+# Now checking zone status
+nty@node3:~$ sudo nvme zns report-zones /dev/nvme1n2 -d 5
+nr_zones: 3688
+SLBA: 0x0        WP: 0x1        Cap: 0x43500    State: IMP_OPENED   Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x80000    WP: 0x80000    Cap: 0x43500    State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x100000   WP: 0x100000   Cap: 0x43500    State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x180000   WP: 0x180000   Cap: 0x43500    State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x200000   WP: 0x200000   Cap: 0x43500    State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+# Now resetting zone and recheck status
+nty@node3:~$ sudo blkzone reset --count 1 /dev/nvme1n2
+nty@node3:~$ sudo nvme zns report-zones /dev/nvme1n2 -d 5
+nr_zones: 3688
+SLBA: 0x0        WP: 0x0        Cap: 0x43500    State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x80000    WP: 0x80000    Cap: 0x43500    State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x100000   WP: 0x100000   Cap: 0x43500    State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x180000   WP: 0x180000   Cap: 0x43500    State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+SLBA: 0x200000   WP: 0x200000   Cap: 0x43500    State: EMPTY        Type: SEQWRITE_REQ   Attrs: 0x0
+```
 
+Now running fio on the zoned device, note size needs to be at least the *zone_size*
+
+```bash
+sudo fio --name=zns-fio --filename=/dev/nvme1n2 --direct=1 --zonemode=zbd --size=$((4194304*512)) --ioengine=libaio --iodepth=2 --rw=write --bs=4K --runtime=30s --time_based --thread=1
+```
+
+### /dev/nvme1n1 the conventional zones
+
+```bash
+sudo fio --name=zns-fio --filename=/dev/nvme1n1 --direct=1 --size=$((4194304*512)) --ioengine=libaio --iodepth=2 --rw=write --bs=4K --runtime=30s --time_based --thread=1
+```
+
+### Config-[1-3]
+
+```bash
+# Do all setup for the config and mount it on /mnt/zns-bench
+sudo fio --name=zns-fio --filename=/mnt/zns-bench/fio_bench --direct=1 --size=$((4194304*512)) --ioengine=libaio --iodepth=2 --rw=write --bs=4K --runtime=30s --time_based --thread=1
+
+# Config 2: For device mapper with 2 namespaces (conventional and zoned)
+sudo dmzadm --format /dev/nvme1n1 /dev/nvme1n2
+# TODO: others
+
+# Config 3: For creating f2fs with 2 namespaces (conventional and zoned)
+sudo mkfs.f2fs -f -m -c /dev/nvme1n2 /dev/nvme1n1
+sudo mount -t f2fs /dev/nvme1n1 /mnt/zns-bench/
 ```
 
 ## Troubleshooting
