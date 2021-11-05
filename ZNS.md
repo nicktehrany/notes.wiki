@@ -579,12 +579,15 @@ sudo fio --name=zns-fio --filename=/dev/nvme1n1 --direct=1 --size=$((4194304*512
 # Do all setup for the config and mount it on /mnt/zns-bench
 sudo fio --name=zns-fio --filename=/mnt/zns-bench/fio_bench --direct=1 --size=$((4194304*512)) --ioengine=libaio --iodepth=2 --rw=write --bs=4K --runtime=30s --time_based --thread=1
 
-# Config 2: For device mapper with 2 namespaces (conventional and zoned)
-sudo dmzadm --format /dev/nvme1n1 /dev/nvme1n2
-# TODO: others
+# Config 2: For device mapper with 2 namespaces, with:
+# single conventional followed by zoned device(s), but only one regular block device
+sudo dmzadm --format /dev/nvme0n1p2 /dev/nvme1n2
+sudo dmzadm --start /dev/nvme0n1p2 /dev/nvme1n2
+sudo mkfs.f2fs /dev/dm-0
+sudo mount -t f2fs /dev/dm-0 /mnt/zns-bench/
 
 # Config 3: For creating f2fs with 2 namespaces (conventional and zoned)
-sudo mkfs.f2fs -f -m -c /dev/nvme1n2 /dev/nvme1n1
+sudo mkfs.f2fs -f -m -c /dev/nvme1n2 /dev/nvme0n1p2
 sudo mount -t f2fs /dev/nvme1n1 /mnt/zns-bench/
 ```
 
