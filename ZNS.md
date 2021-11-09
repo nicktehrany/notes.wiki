@@ -309,6 +309,13 @@ sh ./autogen.sh
 ./configure --prefix=$HOME/local
 make install
 
+# libzbc
+https://github.com/westerndigitalcorporation/libzbc
+cd libzbc
+sh ./autogen.sh
+./configure --prefix=$HOME/local
+make install
+
 # Rocksdb with zenfs
 git clone https://github.com/facebook/rocksdb.git
 cd rocksdb
@@ -511,6 +518,9 @@ Then just run `make -C perf` and add it to the `$PATH`.
 git clone https://github.com/axboe/fio
 cd fio
 ./configure --prefix=/home/nty/local
+
+# If fio says "libzbc no" then check Troubleshooting at the bottom on how to enable!
+
 make
 make install
 ```
@@ -588,7 +598,7 @@ sudo mount -t f2fs /dev/dm-0 /mnt/zns-bench/
 
 # Config 3: For creating f2fs with 2 namespaces (conventional and zoned)
 sudo mkfs.f2fs -f -m -c /dev/nvme1n2 /dev/nvme0n1p2
-sudo mount -t f2fs /dev/nvme1n1 /mnt/zns-bench/
+sudo mount -t f2fs /dev/nvme0n1p2 /mnt/zns-bench/
 ```
 
 ## Troubleshooting
@@ -604,4 +614,38 @@ echo 1 | sudo tee /sys/kernel/config/nullb/nullb0/memory_backed
 echo 0 | sudo tee /sys/kernel/config/nullb/nullb0/power
 sudo rmdir /sys/kernel/config/nullb/nullb0
 sudo rmmod null_blk
+```
+
+### fio not finding libzbc
+
+Simple fix, need to manually link libs in configure and Makefile
+
+```bash
+nty@node3:/home/nty/src/fio$ git diff
+diff --git a/Makefile b/Makefile
+index 4ae5a371..f8b04097 100644
+--- a/Makefile
++++ b/Makefile
+@@ -218,7 +218,7 @@ ifdef CONFIG_IME
+ endif
+ ifdef CONFIG_LIBZBC
+   libzbc_SRCS = engines/libzbc.c
+-  libzbc_LIBS = -lzbc
++  libzbc_LIBS = -L/home/nty/local/lib -lzbc
+   ENGINES += libzbc
+ endif
+
+diff --git a/configure b/configure
+index 84ccce04..4c19b60e 100755
+--- a/configure
++++ b/configure
+@@ -2548,7 +2548,7 @@ int main(int argc, char **argv)
+ }
+ EOF
+ if test "$libzbc" != "no" ; then
+-  if compile_prog "" "-lzbc" "libzbc"; then
++  if compile_prog "" "-L/home/nty/local/lib -lzbc" "libzbc"; then
+     libzbc="yes"
+     if ! check_min_lib_version libzbc 5; then
+       libzbc="no"
 ```
