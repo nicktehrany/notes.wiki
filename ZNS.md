@@ -147,16 +147,11 @@ Using f2fs since it has support for zoned. These will be a log of all the comman
 Installing f2fs, creating fs on the device, and mounting it.
 
 ```bash
-wget https://git.kernel.org/pub/scm/linux/kernel/git/jaegeuk/f2fs-tools.git/snapshot/f2fs-tools-1.14.0.tar.gz
-tar xvf f2fs-tools-1.14.0.tar.gz
-cd f2fs-tools-1.14.0
-./autogen.sh
+git clone https://git.kernel.org/pub/scm/linux/kernel/git/jaegeuk/f2fs-tools.git
+cd f2fs-tools
 ./configure
 make
-sudo make install
-
-# mkfs only checks in /usr/lib not in /usr/local/lib
-sudo ln -s /usr/local/lib/libf2fs.so.8 /usr/lib
+# Add mkfs/ to $PATH (see Section "Setting up on node3")
 
 # Changing the I/O scheduler to work with zoned devices
 sudo su
@@ -291,7 +286,7 @@ Setting up installing libs for user in `$HOME/local`
 mkdir local
 
 # to .bashrc add 
-export PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:/home/nty/src/linux-5.4/tools/perf/:$PATH 
+export PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools/mkfs/:/home/nty/src/linux-5.4/tools/perf/:$PATH 
 export LD_LIBRARY_PATH=/home/nty/local/lib/:/home/nty/local/usr/local/lib/:$LD_LIBRARY_PATH
 export CPATH=:/home/nty/local/include/:/home/nty/local/usr/local/include/:
 export PKG_CONFIG_PATH=/home/nty/local/usr/local/lib/pkgconfig/:/home/nty/local/lib/pkgconfig:$PKG_CONFIG_PATH
