@@ -591,14 +591,14 @@ sudo fio --name=zns-fio --filename=/mnt/zns-bench/fio_bench --direct=1 --size=$(
 
 # Config 2: For device mapper with 2 namespaces, with:
 # single conventional followed by zoned device(s), but only one regular block device
-sudo dmzadm --format /dev/nvme0n1p2 /dev/nvme1n2
-sudo dmzadm --start /dev/nvme0n1p2 /dev/nvme1n2
+sudo dmzadm --format /dev/nvme0n1 /dev/nvme2n2
+sudo dmzadm --start /dev/nvme0n1 /dev/nvme2n2
 sudo mkfs.f2fs /dev/dm-0
 sudo mount -t f2fs /dev/dm-0 /mnt/zns-bench/
 
 # Config 3: For creating f2fs with 2 namespaces (conventional and zoned)
-sudo mkfs.f2fs -f -m -c /dev/nvme1n2 /dev/nvme0n1p2
-sudo mount -t f2fs /dev/nvme0n1p2 /mnt/zns-bench/
+sudo mkfs.f2fs -f -m -c /dev/nvme2n2 /dev/nvme0n1
+sudo mount -t f2fs /dev/nvme0n1 /mnt/zns-bench/
 ```
 
 ## Troubleshooting
