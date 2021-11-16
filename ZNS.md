@@ -299,7 +299,6 @@ export PKG_CONFIG_PATH=/home/nty/local/usr/local/lib/pkgconfig/:/home/nty/local/
 # Need libzbd
 git clone https://github.com/westerndigitalcorporation/libzbd
 cd libzbd
-git checkout tags/v1.4.0
 sh ./autogen.sh
 ./configure --prefix=$HOME/local
 make install
@@ -316,13 +315,7 @@ git clone https://github.com/facebook/rocksdb.git
 cd rocksdb
 
 # checkout the correct version
-git checkout tags/v6.20.3
 git clone https://github.com/westerndigitalcorporation/zenfs plugin/zenfs
-
-# gotta checkout same commit as on qemu
-cd plugins/zenfs
-git checkout 76101d1e2b23eaaffccadf979202e3a66191baac
-cd ../..
 ```
 
 Now the messy part, have to modify the Makefile as it was not picking up the AM_LINK paths
@@ -594,6 +587,15 @@ sudo mount -t f2fs /dev/dm-0 /mnt/zns-bench/
 # Config 3: For creating f2fs with 2 namespaces (conventional and zoned)
 sudo mkfs.f2fs -f -m -c /dev/nvme2n2 /dev/nvme0n1
 sudo mount -t f2fs /dev/nvme0n1 /mnt/zns-bench/
+```
+
+## Resizing namespaces on zoned device
+
+```bash
+sudo nvme delete-ns /dev/nvme2 -n 2
+# Create 100GB namespace
+sudo nvme create-ns /dev/nvme2 -s 209715200 -c 209715200 -b 512 --csi=2
+sudo nvme attach-ns /dev/nvme2 -n 2 -c 1
 ```
 
 ## Troubleshooting
