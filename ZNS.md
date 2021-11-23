@@ -154,8 +154,7 @@ make
 # Add mkfs/ to $PATH (see Section "Setting up on node3")
 
 # Changing the I/O scheduler to work with zoned devices
-sudo su
-echo mq-deadline > /sys/block/nvme0n1/queue/scheduler
+echo mq-deadline | sudo tee /sys/block/nvme0n1/queue/scheduler
 
 # make the f2fs file system (Make sure zoned and ssd are big enough and zoned
 # has > 0 segments per section, if no segments floating point exception, or with
@@ -392,11 +391,12 @@ sh ./autogen.sh
 ./configure --prefix=$HOME/local
 
 make # note no need to install actually since it would go into sbin, which we do not want to include directly in user PATH
-# therefore make sure to add to PATH the path to dm-zoned-tools and place the binary in the root (it's cleaner)
-ln -s src/dmzadm .
-
 # in .bashrc
 export PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:$PATH
+
+
+NOTES:
+wget https://github.com/torvalds/linux/blob/v5.12/include/uapi/linux/blkzoned.h # From the kernel version inside /home/nty/local/include
 ```
 
 ## Installing libnvme and nvme-cli
@@ -420,7 +420,19 @@ cd nvme-cli
 make
 
 # Add it to path
-export PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:/home/nty/src/linux-5.4/tools/perf/:/home/nty/src/nvme-cli/:$PATH
+export PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools/mkfs/:/home/nty/src/linux-5.4/tools/perf/:/home/nty/src/nvme-cli/:$PATH
+```
+
+## Installing util-linx
+
+This is needed for `blkzone capacity` and maybe other utilities (**BUT ONLY COMPILING BLKZONE FOR NOW**).
+
+```bash
+git clone https://github.com/util-linux/util-linux
+./autogen.sh
+./configure
+make
+# Then add it to PATH
 ```
 
 ## Running on node3
@@ -432,15 +444,15 @@ Typically need to run things as sudo so need to pass env variables of `$HOME/loc
 sudo env LD_LIBRARY_PATH=/home/nty/local/lib/:/home/nty/local/usr/local/lib/:$LD_LIBRARY_PATH ./db_bench ....
 
 # For dm-mapper
-sudo env PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:$PATH dmzadm --format /dev/nullb0
-sudo env PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:$PATH dmzadm --start /dev/nullb0
-sudo env PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:$PATH dmzadm --stop /dev/nullb0
+sudo env PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools/mkfs/:$PATH dmzadm --format /dev/nullb0
+sudo env PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools/mkfs/:$PATH dmzadm --start /dev/nullb0
+sudo env PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools/mkfs/:$PATH dmzadm --stop /dev/nullb0
 
 # For mkfs.f2fs
-sudo env PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:$PATH mkfs.f2fs /dev/nullb0
+sudo env PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools/mkfs/:$PATH mkfs.f2fs /dev/nullb0
 
 # OR just add an alias to make stuff easier
-alias sudo='sudo env "LD_LIBRARY_PATH=/home/nty/local/lib/:/home/nty/local/usr/local/lib/:$LD_LIBRARY_PATH" "PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools-1.14.0/mkfs/:$PATH"'
+alias sudo='sudo env "LD_LIBRARY_PATH=/home/nty/local/lib/:/home/nty/local/usr/local/lib/:$LD_LIBRARY_PATH" "PATH=/home/nty/local/bin/:/home/nty/src/dm-zoned-tools/:/home/nty/src/f2fs-tools/mkfs/:$PATH"'
 ```
 
 ## Running with perf profiling
@@ -505,7 +517,7 @@ Then just run `make -C perf` and add it to the `$PATH`.
 ```bash
 git clone https://github.com/axboe/fio
 cd fio
-./configure --prefix=/home/nty/local
+./configure --prefix=$HOME/local
 
 # If fio says "libzbc no" then check Troubleshooting at the bottom on how to enable!
 
