@@ -607,7 +607,7 @@ sudo mount -t f2fs /dev/nvme0n1 /mnt/zns-bench/
 sudo nvme delete-ns /dev/nvme2 -n 2
 # Create 100GB namespace
 sudo nvme create-ns /dev/nvme2 -s 209715200 -c 209715200 -b 512 --csi=2
-sudo nvme attach-ns /dev/nvme2 -n 2 -c 1
+sudo nvme attach-ns /dev/nvme2 -n 2 -c 0
 ```
 
 ## Troubleshooting
