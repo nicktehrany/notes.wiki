@@ -2,13 +2,13 @@ These are just some notes on kernel configs and qemu setup to get things running
 
 ## kernel config
 
-I have a simple kernel config file [here](https://github.com/nicktehrany/notes/blob/master/kernel/config) that I typically use and adapt to support additional modules, etc. needed. **Note** It has KASAN already enabled. Just copy this into the kernel directory and name it `.config`, then compile the bzImage with `make -j6 bzImage` (or however many threads).
+I have a kernel config file [here](https://github.com/nicktehrany/notes/blob/master/kernel/config) that I typically use and adapt to support additional modules, etc. needed. **Note** It has KASAN already enabled. Just copy this into the kernel directory and name it `.config`, then compile the bzImage with `make -j6 bzImage` (or however many threads).
 
 You can also find your current system's config file in the `/usr/src/linux-headers-$(uname -r)/.config`.
 
 ## qemu
 
-My qemu command is typically in a `qemu_start` script since the command is quite long. The script then contains
+My qemu command is typically in a `qemu_start` script since the command is quite long and can get messy. The script contains
 
 ```bash
 #!/bin/bash
@@ -23,9 +23,9 @@ sudo $QEMU_HOME/build/qemu-system-x86_64 -name ZNS -m 4G -smp 4 -enable-kvm -nog
     -S -s
 ```
 
-The `-hda` uses an image where ubuntu server 20.04 is already installed and setup. **Note** when installing it the *create logical volume* has to be disabled, as it's enabled by default and just makes life more difficult for running with qemu.
+The `-hda` uses an image where ubuntu server 20.04 ([available here](https://releases.ubuntu.com/20.04/)) is already installed and setup. **Note** when installing it the *create logical volume* when making the partitions has to be disabled, as it's enabled by default and just makes life more difficult for running with qemu.
 
-The `-append` contains an additional `nokaslr` such that gdb can set breakpoints. Also `-S` to have qemu wait for gdb and `-s` for enabling to attach qemu on `localhost:1234`.
+The `-append` contains an additional `nokaslr` to disable kernel randomization such that we can set clean breakpoints with gdb. For gdb we additionally have `-S` to have qemu wait for gdb to start running and `-s` for enabling to attach gdb to qemu running on `localhost:1234`.
 
 ### gdb debugging
 
@@ -41,4 +41,5 @@ gdb
 (gdb) target remote :1234
 (gdb) hbreak start_kernel
 (gdb) c
+(gdb) s
 ```
