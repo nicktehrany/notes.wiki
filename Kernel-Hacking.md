@@ -59,6 +59,8 @@ make modules_prepate
 
 # Compile the specific module dir
 make modules M=/drivers/md
+# OR compile with your system's build to know if you're missing header files or so
+make -C /lib/modules/`uname -r`/build M=drivers/md
 
 # Copy the specific module to the system modules
 cp drivers/md/custom_module.ko /lib/modules/`uname -r`/kernel/drivers/md/
