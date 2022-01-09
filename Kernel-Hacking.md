@@ -46,7 +46,7 @@ gdb
 
 ## Building of just a single in-tree module
 
-At some point you might want to load the module into a running kernel. The kernel has to be the same version, otherwise modprobe will complain of either wrong version magic (which the module can still be run sometimes with `--force`) or an invalid Exec format.
+At some point you might want to load the module into a running kernel. The kernel has to be the same version, otherwise modprobe will complain of either wrong version magic (which can by bypassed sometimes and the module can still be run by using `--force` with `modprobe`) or an invalid Exec format which modprobe will not load.
 
 ```bash
 # cd into the Kernel build!
