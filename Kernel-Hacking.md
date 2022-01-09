@@ -4,7 +4,7 @@ These are just some notes on kernel configs and qemu setup to get things running
 
 I have a kernel config file [here](https://github.com/nicktehrany/notes/blob/master/kernel/config) that I typically use and adapt to support additional modules, etc. needed. **Note** It has KASAN already enabled. Just copy this into the kernel directory and name it `.config`, then compile the bzImage with `make -j6 bzImage` (or however many threads).
 
-You can also find your current system's config file in the `/usr/src/linux-headers-$(uname -r)/.config`. If using a different config file make sure to have `CONFIG_DEBUG_INFO=y`.
+You can also find your current system's config file in the `/usr/src/linux-headers-$(uname -r)/.config` or simply run `make oldconfig`. However, if you're using a different config file make sure to have `CONFIG_DEBUG_INFO=y` to compile the kernel with debugging information.
 
 ## qemu
 
@@ -42,4 +42,32 @@ gdb
 (gdb) hbreak start_kernel
 (gdb) c
 (gdb) s
+```
+
+## Building of just a single in-tree module
+
+At some point you might want to load the module into a running kernel. The kernel has to be the same version, otherwise modprobe will complain of either wrong version magic (which the module can still be run sometimes with `--force`) or an invalid Exec format.
+
+```bash
+# cd into the Kernel build!
+cd linux
+
+# Use current .config and add required modules
+make oldconfig
+make prepare
+make modules_prepate
+
+# Compile the specific module dir
+make modules M=/drivers/md
+
+# Copy the specific module to the system modules
+cp drivers/md/custom_module.ko /lib/modules/`uname -r`/kernel/drivers/md/
+depmod
+
+# Check if module is there
+lsmod
+
+# Load it
+modprobe custom_module
+
 ```
