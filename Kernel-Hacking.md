@@ -73,3 +73,5 @@ lsmod
 modprobe custom_module
 
 ```
+
+There are more ways of building external modules, see documentation [here](https://www.kernel.org/doc/html/latest/kbuild/modules.html)
