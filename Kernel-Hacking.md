@@ -2,7 +2,7 @@ These are just some notes on kernel configs and qemu setup to get things running
 
 ## kernel config
 
-I have a kernel config file [here](https://github.com/nicktehrany/notes/blob/master/kernel/config) that I typically use and adapt to support additional modules, etc. needed. **Note** It has KASAN already enabled. Just copy this into the kernel directory and name it `.config`, then compile the bzImage with `make -j6 bzImage` (or however many threads).
+I have a kernel config file [here](https://github.com/nicktehrany/notes/blob/master/kernel/config) that I typically use and adapt to support additional modules, etc. needed. **Note** It has KASAN already enabled. Just copy this into the kernel directory and name it `.config`, then compile the bzImage with `make -j6 bzImage` (or however many threads) if not using modules but everything is set to `=y` instead of `=m`. If modules are present can run just `make -j6` or `make modules -j6` and then `make bzImage`. `make` by default runs all of it, and just bzImage build bare kernel without modules and creates a bootable image.
 
 You can also find your current system's config file in the `/usr/src/linux-headers-$(uname -r)/.config` or simply run `make oldconfig`. However, if you're using a different config file make sure to have `CONFIG_DEBUG_INFO=y` to compile the kernel with debugging information.
 
