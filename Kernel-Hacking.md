@@ -57,7 +57,7 @@ cd linux
 # Use current .config and add required modules
 make oldconfig
 make prepare
-make modules_prepate
+make modules_prepare
 
 # Compile the specific module dir
 make modules M=/drivers/md
