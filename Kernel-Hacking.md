@@ -2,7 +2,7 @@ These are just some notes on kernel configs and qemu setup to get things running
 
 ## kernel config
 
-I have a kernel config file [here](https://github.com/nicktehrany/notes/blob/master/kernel/config) that I typically use and adapt to support additional modules, etc. needed. **Note** It has KASAN already enabled. Just copy this into the kernel directory and name it `.config`, then compile the bzImage with `make -j6 bzImage` (or however many threads) if not using modules but everything is set to `=y` instead of `=m`. If modules are present can run just `make -j6` or `make modules -j6` and then `make bzImage`. `make` by default runs all of it, and just bzImage build bare kernel without modules and creates a bootable image.
+I have a kernel config file [here](https://github.com/nicktehrany/notes/blob/master/kernel/config) that I typically use and adapt to support additional modules, etc. needed. **Note** It has KASAN already enabled. Just copy this into the kernel directory and name it `.config`, then compile the bzImage with `make -j6 bzImage` (or however many threads) and make sure config contains `=y` for all that is needed.
 
 You can also find your current system's config file in the `/usr/src/linux-headers-$(uname -r)/.config` or simply run `make oldconfig`. However, if you're using a different config file make sure to have `CONFIG_DEBUG_INFO=y` to compile the kernel with debugging information.
 
@@ -26,6 +26,8 @@ sudo $QEMU_HOME/build/qemu-system-x86_64 -name ZNS -m 4G -smp 4 -enable-kvm -nog
 The `-hda` uses an image where ubuntu server 20.04 ([available here](https://releases.ubuntu.com/20.04/)) is already installed and setup. **Note** when installing it the *create logical volume* when making the partitions has to be disabled, as it's enabled by default and just makes life more difficult for running with qemu.
 
 The `-append` contains an additional `nokaslr` to disable kernel randomization such that we can set clean breakpoints with gdb. For gdb we additionally have `-S` to have qemu wait for gdb to start running and `-s` for enabling to attach gdb to qemu running on `localhost:1234`.
+
+Remember, the `-kernel` will load the kernel bzImage without any modules. It just loads the bare bones kernel, therefore make sure that whatever you are debugging is included in it.
 
 ### gdb debugging
 
