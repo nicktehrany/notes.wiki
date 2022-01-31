@@ -19,5 +19,7 @@ Garbage is also removed the same way compaction is done, with a background threa
 ## References
 
 <a name="footnote1">1</a>: RocksDB - MemTable, https://github.com/facebook/rocksdb/wiki/MemTable
+
 <a name="footnote2">2</a>: RocksDB - High Level Architecture, https://github.com/facebook/rocksdb/wiki/RocksDB-Overview#3-high-level-architecture
+
 <a name="footnote3">3</a>: RocksDB - Memtable Pipeline, https://github.com/facebook/rocksdb/wiki/RocksDB-Overview#memtable-pipelining
