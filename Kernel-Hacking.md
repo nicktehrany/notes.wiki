@@ -77,3 +77,38 @@ modprobe custom_module
 ```
 
 There are more ways of building external modules, see documentation [here](https://www.kernel.org/doc/html/latest/kbuild/modules.html)
+
+## Updating Kernel from manual build
+
+If we want to install the deb-kg from the Kernel build, which is how I install Kernels on my local server, we can build the packages and install them. To just update the Kernel, which I use if I just need to bump up the Kernel, we can just pull the packages from the remote.
+
+### Manual Build 
+
+Manual build looks like, make sure the Kernel is configured with the `config` file:
+
+```bash
+make bindeb-pkg
+
+# Will result in a single .deb package in the root dir of the Kernel
+# If only one .deb package in there, this is fine, otherwise specify name
+sudo dpkg -i ../*.deb
+```
+
+This includes all the headers, kernel image, etc., and generates a new `initrd`, and auto configures bootloader if needed.
+
+### Downloading Built Packages
+
+Downloading package builds from the remote:
+
+```bash
+mkdir pkgs && cd pkgs
+
+# wget pkgs - adapt Kernel version
+wget https://kernel.ubuntu.com/~kernel-ppa/mainline/v5.12/amd64/linux-headers-5.12.0-051200_5.12.0-051200.202104252130_all.deb
+wget https://kernel.ubuntu.com/~kernel-ppa/mainline/v5.12/amd64/linux-headers-5.12.0-051200-generic_5.12.0-051200.202104252130_amd64.deb
+wget https://kernel.ubuntu.com/~kernel-ppa/mainline/v5.12/amd64/linux-image-unsigned-5.12.0-051200-generic_5.12.0-051200.202104252130_amd64.deb
+wget https://kernel.ubuntu.com/~kernel-ppa/mainline/v5.12/amd64/linux-modules-5.12.0-051200-generic_5.12.0-051200.202104252130_amd64.deb
+
+# Install all deb packages
+sudo dpkg -i *.deb
+```
