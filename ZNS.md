@@ -608,6 +608,9 @@ sudo nvme delete-ns /dev/nvme2 -n 2
 # Create 100GB namespace
 sudo nvme create-ns /dev/nvme2 -s 209715200 -c 209715200 -b 512 --csi=2
 sudo nvme attach-ns /dev/nvme2 -n 2 -c 0
+
+# For the conventional 4G namespace
+sudo nvme create-ns /dev/nvme2 -s 8388608 -c 8388608 -b 512 --csi=0
 ```
 
 ## Troubleshooting
