@@ -55,6 +55,8 @@ gdb
 (gdb) s
 ```
 
+See also [debugging guide](https://www.kernel.org/doc/html/v4.12/dev-tools/gdb-kernel-debugging.html).
+
 ## Building of just a single in-tree module
 
 At some point you might want to load the module into a running kernel. The kernel has to be the same version, otherwise modprobe will complain of either wrong version magic (which can by bypassed sometimes and the module can still be run by using `--force` with `modprobe`) or an invalid Exec format which modprobe will not load.
