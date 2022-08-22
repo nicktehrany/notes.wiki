@@ -1,8 +1,15 @@
-These are just some notes on kernel configs and qemu setup to get things running and how to do debugging.
+These are just some notes on kernel configs and qemu setup to get things running and how to do debugging. See also [kernel build guide](https://wiki.ubuntu.com/KernelTeam/GitKernelBuild) and [stackoverflow debug kernel build](https://askubuntu.com/questions/718381/how-to-compile-and-install-custom-mainline-kernel/718662#718662).
 
 ## kernel config
 
-I have a kernel config file [here](https://github.com/nicktehrany/notes/blob/master/kernel/config) that I typically use and adapt to support additional modules, etc. needed. **Note** It has KASAN already enabled. Just copy this into the kernel directory and name it `.config`, then compile the bzImage with `make -j6 bzImage` (or however many threads) and make sure config contains `=y` for all that is needed.
+I have a kernel config file [here](https://github.com/nicktehrany/notes/blob/master/kernel/config) that I typically use and adapt to support additional modules, etc. needed. **Note** It has KASAN already enabled. Just copy this into the kernel directory and name it `.config`, then compile the bzImage with `make -j6 bzImage` (or however many threads) and make sure config contains `=y` for all that is needed. If an error for invalid certificate/keyring shows up,
+
+```bash
+scripts/config --disable SYSTEM_TRUSTED_KEYS
+scripts/config --disable SYSTEM_REVOCATION_KEYS
+```
+
+disable the keys, and during the `make` hit enter on all configurations, such that it generates a private key to use.
 
 You can also find your current system's config file in the `/usr/src/linux-headers-$(uname -r)/.config` or simply run `make oldconfig`. However, if you're using a different config file make sure to have `CONFIG_DEBUG_INFO=y` to compile the kernel with debugging information.
 
