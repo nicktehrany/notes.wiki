@@ -36,6 +36,8 @@ The `-append` contains an additional `nokaslr` to disable kernel randomization s
 
 Remember, the `-kernel` will load the kernel bzImage without any modules. It just loads the bare bones kernel, therefore make sure that whatever you are debugging is included in it.
 
+**Note** that with this setup, the kernel must be compiled without modules, as we only include the bzImage in the qemu, and do not write the modules into the root file system. Hence when running the qemu, the modules do not exist. The [kernel config](https://github.com/nicktehrany/notes/blob/master/kernel/config) I use has the necessary parts included in the kernel, not as modules, such that the kernel works. This is particularly for networking, which can be tricky to debug with modules.
+
 ### gdb debugging
 
 Debugging can then be done as usual, setting breakpoints, etc. once it's attached to qemu remote. This is done with:
@@ -52,6 +54,8 @@ gdb
 (gdb) c
 (gdb) s
 ```
+
+See also [debugging guide](https://www.kernel.org/doc/html/v4.12/dev-tools/gdb-kernel-debugging.html).
 
 ## Building of just a single in-tree module
 
