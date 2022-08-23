@@ -38,7 +38,7 @@ Remember, the `-kernel` will load the kernel bzImage without any modules. It jus
 
 **Note** that with this setup, the kernel must be compiled without modules, as we only include the bzImage in the qemu, and do not write the modules into the root file system. Hence when running the qemu, the modules do not exist. The [kernel config](https://github.com/nicktehrany/notes/blob/master/kernel/config) I use has the necessary parts included in the kernel, not as modules, such that the kernel works. This is particularly for networking, which can be tricky to debug with modules.
 
-I have a bigger script to provide me with emulated nvme devices (SSD and ZNS) with passthrough. The images backing the devices can easily be generated with [this script](https://github.com/Krien/ZNS_personal_Qemu_config/blob/main/create_images.sh), and then I use this [qemu script](https://github.com/nicktehrany/notes/tree/master/qemu/qemu_start) to start up the qemu with all the emulated devices.
+I have a bigger script to provide me with emulated nvme devices (SSD and ZNS) with passthrough. The images backing the devices can easily be generated with [this script](https://github.com/Krien/ZNS_personal_Qemu_config/blob/main/create_images.sh), and then I use this [qemu script](https://github.com/nicktehrany/notes/blob/master/qemu/qeum_start) to start up the qemu with all the emulated devices.
 
 ### gdb debugging
 
