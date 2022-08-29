@@ -195,7 +195,7 @@ Back on the qemu system we can then symlink the header file to the `/usr/include
 sudo ln -sf ~/src/include/nvme.h /usr/include/linux/nvme.h
 ```
 
-### Copying all header files to the VM
+##### Copying all header files to the VM
 
 I realized quickly that just adding a single header file at a time gets painful very quickly when they require each other recursively. Therefore, it is easier to simply add all header files from the kernel build to the host and link compilations against these. First we have to copy all header files from the host to the VM
 
@@ -218,7 +218,7 @@ asm/bug.h
 and many more
 ```
 
-### Copying the entire Kernel build
+##### Copying the entire Kernel build
 
 I got tired of adding them one by one so I went the simplest route, which is creating a new device where I put the entire kernel build, mount it in the VM and install everything. I'm likely not going to touch any of the header files for now so this should work fine. Then simply mount the device with the kernel build and install everything
 
