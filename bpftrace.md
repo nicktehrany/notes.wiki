@@ -1,6 +1,6 @@
-# bpftrace
+This documents the guide how I installed, setup, and use the `bpftrace` tracing language for `BPF` to trace NVMe calls to storage devices. I put all source code to manually build (i.e., anything I clone from git) to a `src` directory into my home. Hence, if you see `src` in the commands, replace this with wherever you put your code. I also install everything globally, since I'm alone in the VM. 
 
-This documents the guide how I installed, setup, and use the `bpftrace` tracing language for `BPF` to trace NVMe calls to storage devices. I put all source code to manually build (i.e., anything I clone from git) to a `src` directory into my home. Hence, if you see `src` in the commands, replace this with wherever you put your code. I also install everything globally, since I'm alone in the VM. **Note** read the entire document first, as I document everything I do, and sometimes go back and undo parts as there are better ways of doing it. Therefore, several steps can be skipped here.
+**Note** things got so messed up that the VM didn't work anymore, therefore I had to install it again. Likely the steps here will not help you then, I'm just keeping them for reference.
 
 ## Installation
 
@@ -251,7 +251,7 @@ make[1]: *** Deleting file 'scripts/unifdef'
 make: *** [Makefile:1296: scripts_unifdef] Error 2
 ```
 
-We are on version 2.31, and no updates are available, therefore we need to manually get the newer version. We'll install it in the `~/src` directory to avoid messing up the current libc install if things go south.
+We are on version 2.31 (run `ldd --version` to see the version), and no updates are available, therefore we need to manually get the newer version. We'll install it in the `~/src` directory to avoid messing up the current libc install if things go south.
 
 ```bash
 cd ~/src
@@ -266,3 +266,12 @@ make -j3
 make install
 ```
 
+After building and installing we can check if it is setup correctly
+
+```bash
+~/src/glibc/glibc-2.33-install/bin/ldd --version
+```
+
+**note** now any command in the VM is seg faulting, might have messed up somewhere something (although I thought I was not installing things all over the place). Gonna reformat the base image for ubuntu and go again (updating ubuntu version as well, avoid this issue altogether).
+
+## Tracing
