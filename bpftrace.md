@@ -1,6 +1,6 @@
 This documents the guide how I installed, setup, and use the `bpftrace` tracing language for `BPF` to trace NVMe calls to storage devices. I put all source code to manually build (i.e., anything I clone from git) to a `src` directory into my home. Hence, if you see `src` in the commands, replace this with wherever you put your code. I also install everything globally, since I'm alone in the VM. 
 
-**Note** things got so messed up that the VM didn't work anymore, therefore I had to install it again. Likely the steps here will not help you then, I'm just keeping them for reference.
+**Note** things got so messed up that the VM didn't work anymore, therefore I had to install it again. Likely the steps here will not help you then, then skip directly to the [back to the issue section](#Back to the issue).
 
 ## Installation
 
@@ -57,6 +57,10 @@ git clone https://github.com/iovisor/bpftrace
 cd bpftrace
 mkdir build && cd build
 ```
+
+**NOTE: Can skip from here, second time around I installed all packages globally and built `bpftrace` from sources without issues.**
+
+#### Skip this, only here for reference
 
 However, I ran into the following error when building `bpftrace`
 
@@ -273,5 +277,9 @@ After building and installing we can check if it is setup correctly
 ```
 
 **note** now any command in the VM is seg faulting, might have messed up somewhere something (although I thought I was not installing things all over the place). Gonna reformat the base image for ubuntu and go again (updating ubuntu version as well, avoid this issue altogether).
+
+## Back to the issue
+
+After the prior work failed, now we have an updated VM but are still missing the header files. Now we will simply add the flag to include the directory (again copied from the kernel build to the VM) in the CMake. I reinstalled everything, only building `bpftrace` from sources (see the earlier commands for that) and missing header files I installed globally by compiling the kernel on the VM and installing the headers. Note, headers are backwards compatible, so newer header files for an older kernel (whenever I'm not running the custom kernel build) are no problem. In order to run `bpftrace` we just need to include the header files in the command with the `-I /path/to/header/file` option. We can specify as many as we want
 
 ## Tracing
