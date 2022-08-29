@@ -26,7 +26,7 @@ sudo $QEMU_HOME/build/qemu-system-x86_64 -name ZNS -m 4G -smp 4 -enable-kvm -nog
     -hda $HOME/src/storage/images/ubuntu-20.04.qcow2 \
     -kernel $HOME/src/storage/ZNS/linux/arch/x86/boot/bzImage \
     -append "root=/dev/sdb2 rootfstype=ext4 console=ttyS0 nokaslr" \
-    -net nic,model=virtio -net user -device virtio-tablet-pci,id=tablet0,serial=virtio-tablet \
+    -net nic,model=virtio -net user,hostfwd=tcp::8888-:22,hostfwd=tcp::3333-:3000 -device virtio-tablet-pci,id=tablet0,serial=virtio-tablet \
     -S -s
 ```
 
