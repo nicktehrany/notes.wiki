@@ -2,7 +2,7 @@ These are just some notes on kernel configs and qemu setup to get things running
 
 ## kernel config
 
-I have a kernel config file [here](https://github.com/nicktehrany/notes/blob/master/kernel/.config) that I typically use and adapt to support additional modules, etc. needed. **Note** It has KASAN already enabled. Just copy this into the kernel directory and name it `.config`, then compile the bzImage with `make -j6 bzImage` (or however many threads) and make sure config contains `=y` for all that is needed. If an error for invalid certificate/keyring shows up,
+I have a kernel config file [here](https://github.com/nicktehrany/notes/blob/master/kernel/.config) that I typically use and adapt to support additional modules, etc. needed. I have another [config](https://github.com/nicktehrany/notes/blob/master/kernel/.config_with_BPF) with the addition of BPF. **Note** It has KASAN already enabled. Just copy this into the kernel directory and name it `.config`, then compile the bzImage with `make -j6 bzImage` (or however many threads) and make sure config contains `=y` for all that is needed. If an error for invalid certificate/keyring shows up,
 
 ```bash
 scripts/config --disable SYSTEM_TRUSTED_KEYS
