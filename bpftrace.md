@@ -180,7 +180,7 @@ Firstly, on the qemu system we make a directory to keep track of what header fil
 mkdir ~/src/include
 ```
 
-### Copying a single header file to the VM
+##### Copying a single header file to the VM
 
 Then we can copy the files from host to the qemu. The header files are in the `include/` directory of the Kernel build.
 
