@@ -1,6 +1,6 @@
 This documents the guide how I installed, setup, and use the `bpftrace` tracing language for `BPF` to trace NVMe calls to storage devices. I put all source code to manually build (i.e., anything I clone from git) to a `src` directory into my home. Hence, if you see `src` in the commands, replace this with wherever you put your code. I also install everything globally, since I'm alone in the VM. 
 
-**Note** things got so messed up that the VM didn't work anymore, therefore I had to install it again. Likely the steps here will not help you then, then skip directly to the [back to the issue section](#Back to the issue).
+**Note** things got so messed up that the VM didn't work anymore, therefore I had to install it again. Likely the steps here will not help you then, then skip directly to the [back to the issue section](https://github.com/nicktehrany/notes/wiki/bpftrace#back-to-the-issue).
 
 ## Installation
 
