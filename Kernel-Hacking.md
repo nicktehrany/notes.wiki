@@ -106,6 +106,8 @@ make -j4 bindeb-pkg LOCALVERSION=-stosys
 # If only one .deb package in there, this is fine, otherwise specify name
 sudo dpkg -i ../*.deb
 sudo upgrade-grub2
+sudo sync
+sudo reboot
 ```
 
 This includes all the headers, kernel image, etc., and generates a new `initrd`, and auto configures bootloader if needed.
@@ -119,6 +121,8 @@ We can also build on a host machine and copy the `.deb` files to the VM (in orde
 
 # Copy to host on open port
 scp -P 8888 *.deb user@localhost:~/
+
+# Install the files as before
 ```
 
 ### Downloading Built Packages
