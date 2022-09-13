@@ -100,14 +100,26 @@ If we want to install the deb-kg from the Kernel build, which is how I install K
 Manual build looks like, make sure the Kernel is configured with the `config` file:
 
 ```bash
-make bindeb-pkg
+make -j4 bindeb-pkg LOCALVERSION=-stosys 
 
 # Will result in a single .deb package in the root dir of the Kernel
 # If only one .deb package in there, this is fine, otherwise specify name
 sudo dpkg -i ../*.deb
+sudo upgrade-grub2
 ```
 
 This includes all the headers, kernel image, etc., and generates a new `initrd`, and auto configures bootloader if needed.
+
+#### Building on host - copy to VM
+
+We can also build on a host machine and copy the `.deb` files to the VM (in order to save space on the VM image)
+
+```
+# Build the same way as before
+
+# Copy to host on open port
+scp -P 8888 *.deb user@localhost:~/
+```
 
 ### Downloading Built Packages
 
