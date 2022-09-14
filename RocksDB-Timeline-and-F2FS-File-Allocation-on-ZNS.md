@@ -88,7 +88,7 @@ user@stosys:~/src/f2fs-bench$ tree /mnt/f2fs -h -L 2
 
 Now locating the LOG file we see, that the file is in the beginning of zone 4.
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/LOG
 Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
 If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
@@ -150,7 +150,7 @@ user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 
 It now created an `IDENTITY` file and wrote 36B to it, however the file is now in ZONE 2, which was prior assumed to be F2FS metadata, which could now be inline data since we only write 36B.
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/IDENTITY
 Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
 If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
@@ -192,7 +192,7 @@ user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 
 Now we have an additional `MANIFEST-000001` file. Locating it, it is placed after the LOG file in zone 4.
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/MANIFEST-000001
 Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
 If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
@@ -233,7 +233,7 @@ user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 
 We can also see an increase in the LOG file, mapping it again we can see its origin address in zone 4 from `0xc00008` to `0xc00020` has been partially invalidated and the extent is now mapped from `0xc00018` to `0xc00040`
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/LOG
 Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
 If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
@@ -278,7 +278,7 @@ user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 
 Locating both the MANIFEST files
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/MANIFEST-000001
 Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
 If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
@@ -378,7 +378,7 @@ user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 
 #### LOG File
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/LOG
 Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
 If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
@@ -405,7 +405,7 @@ NOE: 1     TES: 0x30        AES: 0x30        EAES: 48.000000   NOZ: 1
 
 Locating the file we get.
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/OPTIONS-000007
 Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
 If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
@@ -430,7 +430,7 @@ NOE: 1     TES: 0x10        AES: 0x10        EAES: 16.000000   NOZ: 1
 
 Locating this file we get.
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/wal/000005.log
 Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
 If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
@@ -473,7 +473,7 @@ user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 
 We can see a new 000008.log file and an increase in 000005.log file size.
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/wal/000005.log
 Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
 If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
@@ -551,7 +551,7 @@ Note, the benchmark crashed but created a new sst file. In the next run we'll ch
 
 Increase files to 10. Now we have one old log file being deleted, an additional being created and the first SST.
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 [4.0K]  /mnt/f2fs
 ├── [ 63M]  000009.sst
@@ -570,7 +570,7 @@ user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 
 The SST is mapped to zone 5, even though there is enough space in zone 4 to fit it.
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/000009.sst
 Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
 If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
@@ -593,7 +593,7 @@ NOE: 1     TES: 0x1f548     AES: 0x1f548     EAES: 128328.000000  NOZ: 1
 
 We can also see now the LOG is beginning to get fragmented
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/LOG
 Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
 If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
