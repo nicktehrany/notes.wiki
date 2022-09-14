@@ -496,14 +496,125 @@ EXTID: 1     PBAS: 0xc00078    PBAE: 0xc1f908    SIZE: 0x1f890
 NOE: 1     TES: 0x1f890     AES: 0x1f890     EAES: 129168.000000  NOZ: 1
 ```
 
-But we have not triggered any flush yet, so we'll hardcode a memtable size in the configuration.
+But we have not triggered any flush yet, so we'll hardcode a memtable size in the configuration [doesn't work like that or I can't find the flush flag, I don't have a way to force a flush without writing more data].
 
-### Iteration 9 Updates
+### Iteration 10
 
-To force a flush, we configure the memtable size with
+Therefore we simply write more data. `sudo ../bin/m45 -p s2fs:nvme0n2:///mnt/f2fs/ -e 5000000 -k 1000 -v 16 -S`
+
+```bash
+user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
+[4.0K]  /mnt/f2fs
+├── [   0]  000009.sst
+├── [  16]  CURRENT
+├── [  36]  IDENTITY
+├── [   0]  LOCK
+├── [ 22K]  LOG
+├── [  57]  MANIFEST-000004
+├── [6.2K]  OPTIONS-000007
+└── [3.4K]  wal
+    ├── [ 63M]  000005.log
+    └── [324K]  000008.log
+
+1 directory, 9 files
+```
+
+Locating the new wal log file.
 
 ```cpp
+user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/wal/000008.log
+Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
+If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
+
+Warning: Extent Reported on nvme0n1  PBAS: 0x000000  PBAE: 0x0230b0  SIZE: 0x0230b0
+
+====================================================================
+                        EXTENT MAPPINGS
+====================================================================
+
+**** ZONE 4 ****
+LBAS: 0xc00000  LBAE: 0xe1a800  CAP: 0x21a800  WP: 0xc1fbc0  SIZE: 0x400000  STATE: 0x20  MASK: 0xffc00000
+
+EXTID: 1     PBAS: 0xc12078    PBAE: 0xc12300    SIZE: 0x288
+
+====================================================================
+                        STATS SUMMARY
+====================================================================
+
+NOE: 1     TES: 0x288       AES: 0x288       EAES: 648.000000  NOZ: 1
 
 ```
 
+Note, the benchmark crashed but created a new sst file. In the next run we'll check again with another file. (seems like this was some concurrency issue in our exit statement? messed up thread coordination)
 
+### Iteration 11
+
+Increase files to 10. Now we have one old log file being deleted, an additional being created and the first SST.
+
+```bash
+user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
+[4.0K]  /mnt/f2fs
+├── [ 63M]  000009.sst
+├── [  16]  CURRENT
+├── [  36]  IDENTITY
+├── [   0]  LOCK
+├── [ 29K]  LOG
+├── [ 14K]  MANIFEST-000004
+├── [6.2K]  OPTIONS-000007
+└── [3.4K]  wal
+    ├── [ 63M]  000008.log
+    └── [   0]  000010.log
+
+1 directory, 9 files
+```
+
+The SST is mapped to zone 5, even though there is enough space in zone 4 to fit it.
+
+```bash
+user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/000009.sst
+Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
+If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
+
+====================================================================
+                        EXTENT MAPPINGS
+====================================================================
+
+**** ZONE 5 ****
+LBAS: 0x1000000  LBAE: 0x121a800  CAP: 0x21a800  WP: 0x101f548  SIZE: 0x400000  STATE: 0x20  MASK: 0xffc00000
+
+EXTID: 1     PBAS: 0x1000000   PBAE: 0x101f548   SIZE: 0x1f548
+
+====================================================================
+                        STATS SUMMARY
+====================================================================
+
+NOE: 1     TES: 0x1f548     AES: 0x1f548     EAES: 128328.000000  NOZ: 1
+```
+
+We can also see now the LOG is beginning to get fragmented
+
+```bash
+user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/LOG
+Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
+If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
+
+Warning: Extent Reported on nvme0n1  PBAS: 0x000000  PBAE: 0x0000c0  SIZE: 0x0000c0
+
+====================================================================
+                        EXTENT MAPPINGS
+====================================================================
+
+**** ZONE 4 ****
+LBAS: 0xc00000  LBAE: 0xe1a800  CAP: 0x21a800  WP: 0xc1f998  SIZE: 0x400000  STATE: 0x20  MASK: 0xffc00000
+
+EXTID: 1     PBAS: 0xc00040    PBAE: 0xc00068    SIZE: 0x28
+EXTID: 2     PBAS: 0xc000d0    PBAE: 0xc000e8    SIZE: 0x18
+
+====================================================================
+                        STATS SUMMARY
+====================================================================
+
+NOE: 2     TES: 0x40        AES: 0x20        EAES: 32.000000   NOZ: 1
+```
+
+### Iteration 11
