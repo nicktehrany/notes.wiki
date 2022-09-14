@@ -549,7 +549,7 @@ Note, the benchmark crashed but created a new sst file. In the next run we'll ch
 
 ### Iteration 11
 
-Increase files to 10. Now we have one old log file being deleted, an additional being created and the first SST.
+Increase files to 10. Now we have one old log file being deleted, an additional being created and the first SST. We have two more files since the SST triggers a `newRandomAccessFile` and we only had our exit in the `NewWritableFile`.
 
 ```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
@@ -568,7 +568,7 @@ user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 1 directory, 9 files
 ```
 
-The SST is mapped to zone 5, even though there is enough space in zone 4 to fit it.
+The SST is mapped to zone 5, even though there is enough space in zone 4 to fit it. The `NewRandomAccessFile` must contain some extra flags to indicate its different placement? [TODO: figure this out]
 
 ```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/000009.sst
