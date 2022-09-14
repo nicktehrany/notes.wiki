@@ -67,7 +67,7 @@ SLBA: 0x800000   WP: 0x800000   Cap: 0x21a800   State: 0x10 Type: 0x2  Attrs: 0 
 SLBA: 0xc00000   WP: 0xc00008   Cap: 0x21a800   State: 0x20 Type: 0x2  Attrs: 0    AttrsInfo: 0
 ```
 
-We can see zone 4 has been written up to `0x8` which is important for the first iteration.
+We can see zone 4 has been written up to `0xc00008` which is important for the first iteration. (also interesting that zone 1 has been written the same amount)
 
 **IMPORTANT** in between runs we always need to rerun the setup_f2fs script to reformat the file system and start over.
 
