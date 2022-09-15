@@ -1,5 +1,3 @@
-# RocksDB Timeline and F2FS File Allocation on ZNS
-
 This post aims to analyze the file allocation scheme of RocksDB and the data mapping of these files on ZNS with F2FS. In order to achieve this we use a custom a RocksDB POSIX file system wrapper implementation to see file allocations and iteratively exit the program (exit to stop the program and see where the file ended up on the ZNS). The RocksDB file system wrapper comes from the Storage Systems course at the VU Amsterdam (see the [course homepage](https://animeshtrivedi.github.io/course-stosys/) for more info).
 
 ## Full Timeline
@@ -338,7 +336,7 @@ user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 1 directory, 7 files
 ```
 
-#### Iteration 7
+### Iteration 7
 
 Increase files to 7. Another empty .dbtmp file is created.
 
@@ -568,7 +566,7 @@ user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 1 directory, 9 files
 ```
 
-The SST is mapped to zone 5, even though there is enough space in zone 4 to fit it. The `NewRandomAccessFile` must contain some extra flags to indicate its different placement? [TODO: figure this out]
+The SST is mapped to zone 5, even though there is enough space in zone 4 to fit it [Correction: there might not have been enough space, we'll check this again in later iterations]. The `NewRandomAccessFile` must contain some extra flags to indicate its different placement? [TODO: figure this out]
 
 ```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/000009.sst
@@ -618,3 +616,257 @@ NOE: 2     TES: 0x40        AES: 0x20        EAES: 32.000000   NOZ: 1
 ```
 
 ### Iteration 11
+
+We'll decrease the memtable size so that we write less and see what happens with the files. We also increase the number of files to 12 before exiting to flush 2 times, and create 2 different SST files.
+
+```bash
+user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
+[4.0K]  /mnt/f2fs
+├── [ 59K]  000009.sst
+├── [ 59K]  000011.sst
+├── [  16]  CURRENT
+├── [  36]  IDENTITY
+├── [   0]  LOCK
+├── [ 32K]  LOG
+├── [ 16K]  MANIFEST-000004
+├── [6.2K]  OPTIONS-000007
+└── [3.4K]  wal
+    ├── [ 57K]  000010.log
+    └── [   0]  000012.log
+
+1 directory, 10 files
+```
+
+Locating the different SST files we can see they all end up in the same zone (as opposed to previously  with larger file sizes them going to zone 5)
+
+```cpp
+user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/000009.sst
+Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
+If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
+
+====================================================================
+                        EXTENT MAPPINGS
+====================================================================
+
+**** ZONE 4 ****
+LBAS: 0xc00000  LBAE: 0xe1a800  CAP: 0x21a800  WP: 0xc001a0  SIZE: 0x400000  STATE: 0x20  MASK: 0xffc00000
+
+EXTID: 1     PBAS: 0xc00040    PBAE: 0xc000b8    SIZE: 0x78
+
+====================================================================
+                        STATS SUMMARY
+====================================================================
+
+NOE: 1     TES: 0x78        AES: 0x78        EAES: 120.000000  NOZ: 1
+user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/000011.sst
+Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
+If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
+
+====================================================================
+                        EXTENT MAPPINGS
+====================================================================
+
+**** ZONE 4 ****
+LBAS: 0xc00000  LBAE: 0xe1a800  CAP: 0x21a800  WP: 0xc00260  SIZE: 0x400000  STATE: 0x20  MASK: 0xffc00000
+
+EXTID: 1     PBAS: 0xc000f0    PBAE: 0xc00168    SIZE: 0x78
+
+====================================================================
+                        STATS SUMMARY
+====================================================================
+
+NOE: 1     TES: 0x78        AES: 0x78        EAES: 120.000000  NOZ: 1
+```
+
+Locating the WAL we can also see it ends up in zone 4, hence no smart allocation so far, everything is just being dumped in zone 4.
+
+```cpp
+user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/wal/00001
+000010.log  000012.log
+user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/wal/000010.log
+Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
+If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
+
+Warning: Extent Reported on nvme0n1  PBAS: 0x000000  PBAE: 0x000018  SIZE: 0x000018
+
+====================================================================
+                        EXTENT MAPPINGS
+====================================================================
+
+**** ZONE 4 ****
+LBAS: 0xc00000  LBAE: 0xe1a800  CAP: 0x21a800  WP: 0xc00260  SIZE: 0x400000  STATE: 0x20  MASK: 0xffc00000
+
+EXTID: 1     PBAS: 0xc001e8    PBAE: 0xc00260    SIZE: 0x78
+
+====================================================================
+                        STATS SUMMARY
+====================================================================
+
+NOE: 1     TES: 0x78        AES: 0x78        EAES: 120.000000  NOZ: 1
+```
+
+### Iteration 12
+
+Now we want to increase the files to have a single compaction happen. We'll set the files to 13 (so that enough files for the compaction can be created)
+
+```bash
+user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
+[4.0K]  /mnt/f2fs
+├── [ 59K]  000009.sst
+├── [ 59K]  000011.sst
+├── [7.0K]  000012.sst
+├── [   0]  000014.sst
+├── [   0]  000015.sst
+├── [  16]  CURRENT
+├── [  36]  IDENTITY
+├── [   0]  LOCK
+├── [ 30K]  LOG
+├── [4.1K]  MANIFEST-000004
+├── [6.2K]  OPTIONS-000007
+└── [3.4K]  wal
+    ├── [ 57K]  000010.log
+    ├── [ 57K]  000013.log
+    └── [   0]  000016.log
+
+1 directory, 14 files
+```
+
+checking the log we see that the first compaction happens at:
+
+```bash
+2022/09/15-13:16:50.601432 7f7bb87f5bc0 [/db_impl/db_impl_write.cc:1824] [default] New memtable created with log file: #8. Immutable memtables: 0.
+2022/09/15-13:16:50.602078 7f7bb30fe640 (Original Log Time 2022/09/15-13:16:50.601865) [/db_impl/db_impl_compaction_flush.cc:2623] Calling FlushMemTableToOutputFile with column family [default], flush slots available 1, compaction slots available 1, flush slots scheduled 1, compaction slots scheduled 0
+2022/09/15-13:16:50.602110 7f7bb30fe640 [/flush_job.cc:816] [default] [JOB 2] Flushing memtable with next log file: 8
+2022/09/15-13:16:50.602331 7f7bb30fe640 EVENT_LOG_v1 {"time_micros": 1663247810602272, "job": 2, "event": "flush_started", "num_memtables": 1, "num_entries": 56, "num_deletes": 0, "total_data_size": 57675, "memory_usage": 65784, "flush_reason": "Write Buffer Full"}
+2022/09/15-13:16:50.602350 7f7bb30fe640 [/flush_job.cc:845] [default] [JOB 2] Level-0 flush table #9: started
+2022/09/15-13:16:50.603241 7f7bb87f5bc0 [/db_impl/db_impl_write.cc:1824] [default] New memtable created with log file: #10. Immutable memtables: 1.
+2022/09/15-13:16:50.603261 7f7bb87f5bc0 [WARN] [/column_family.cc:903] [default] Stopping writes because we have 2 immutable memtables (waiting for flush), max_write_buffer_number is set to 2
+2022/09/15-13:16:50.610233 7f7bb30fe640 EVENT_LOG_v1 {"time_micros": 1663247810609925, "cf_name": "default", "job": 2, "event": "table_file_creation", "file_number": 9, "file_size": 59999, "file_checksum": "", "file_checksum_func_name": "Unknown", "table_properties": {"data_size": 57873, "index_size": 1190, "index_partitions": 0, "top_level_index_size": 0, "index_key_is_user_key": 1, "index_value_is_delta_encoded": 1, "filter_size": 0, "raw_key_size": 56611, "raw_average_key_size": 1010, "raw_value_size": 896, "raw_average_value_size": 16, "num_data_blocks": 14, "num_entries": 56, "num_filter_entries": 0, "num_deletions": 0, "num_merge_operands": 0, "num_range_deletions": 0, "format_version": 0, "fixed_key_len": 0, "filter_policy": "", "column_family_name": "default", "column_family_id": 0, "comparator": "leveldb.BytewiseComparator", "merge_operator": "nullptr", "prefix_extractor_name": "nullptr", "property_collectors": "[]", "compression": "Snappy", "compression_options": "window_bits=-14; level=32767; strategy=0; max_dict_bytes=0; zstd_max_train_bytes=0; enabled=0; max_dict_buffer_bytes=0; ", "creation_time": 1663247810, "oldest_key_time": 1663247810, "file_creation_time": 1663247810, "slow_compression_estimated_data_size": 0, "fast_compression_estimated_data_size": 0, "db_id": "c57de8cb-cdae-43c2-998e-8af612e28754", "db_session_id": "HV81XR7RGRG5F3FZ0F7B", "orig_file_number": 9}}
+2022/09/15-13:16:50.610349 7f7bb30fe640 [/flush_job.cc:930] [default] [JOB 2] Level-0 flush table #9: 59999 bytes OK
+2022/09/15-13:16:50.611045 7f7bb30fe640 [/flush_job.cc:979] [default] [JOB 2] Flush lasted 9011 microseconds, and 8278 cpu microseconds.
+2022/09/15-13:16:50.612321 7f7bb30fe640 (Original Log Time 2022/09/15-13:16:50.611061) [/memtable_list.cc:469] [default] Level-0 commit table #9 started
+2022/09/15-13:16:50.612328 7f7bb30fe640 (Original Log Time 2022/09/15-13:16:50.611706) [/memtable_list.cc:672] [default] Level-0 commit table #9: memtable #1 done
+2022/09/15-13:16:50.612332 7f7bb30fe640 (Original Log Time 2022/09/15-13:16:50.611836) EVENT_LOG_v1 {"time_micros": 1663247810611805, "job": 2, "event": "flush_finished", "output_compression": "Snappy", "lsm_state": [1, 0, 0, 0, 0, 0, 0], "immutable_memtables": 1}
+2022/09/15-13:16:50.612336 7f7bb30fe640 (Original Log Time 2022/09/15-13:16:50.611954) [/db_impl/db_impl_compaction_flush.cc:241] [default] Level summary: files[1 0 0 0 0 0 0] max score 14.65
+2022/09/15-13:16:50.612346 7f7bb30fe640 [/db_impl/db_impl_files.cc:432] [JOB 2] Try to delete WAL files size 57955, prev total WAL file size 115909, number of live WAL files 3.
+2022/09/15-13:16:50.613054 7f7bb38ff640 [/compaction/compaction_job.cc:2214] [default] [JOB 3] Compacting 1@0 files to L1, score 14.65
+2022/09/15-13:16:50.613085 7f7bb38ff640 [/compaction/compaction_job.cc:2220] [default] Compaction start summary: Base version 3 Base level 0, inputs: [9(58KB)]
+2022/09/15-13:16:50.613284 7f7bb38ff640 EVENT_LOG_v1 {"time_micros": 1663247810613188, "job": 3, "event": "compaction_started", "compaction_reason": "LevelL0FilesNum", "files_L0": [9], "score": 14.6482, "input_data_size": 59999}
+2022/09/15-13:16:50.613331 7f7bb30fe640 (Original Log Time 2022/09/15-13:16:50.613298) [/db_impl/db_impl_compaction_flush.cc:2623] Calling FlushMemTableToOutputFile with column family [default], flush slots available 1,
+compaction slots available 1, flush slots scheduled 1, compaction slots scheduled 1
+2022/09/15-13:16:50.613341 7f7bb30fe640 [/flush_job.cc:816] [default] [JOB 4] Flushing memtable with next log file: 10
+2022/09/15-13:16:50.613393 7f7bb30fe640 EVENT_LOG_v1 {"time_micros": 1663247810613385, "job": 4, "event": "flush_started", "num_memtables": 1, "num_entries": 56, "num_deletes": 0, "total_data_size": 57674, "memory_usage"
+: 65776, "flush_reason": "Write Buffer Full"}
+2022/09/15-13:16:50.613400 7f7bb30fe640 [/flush_job.cc:845] [default] [JOB 4] Level-0 flush table #11: started
+2022/09/15-13:16:50.616275 7f7bb87f5bc0 [/db_impl/db_impl_write.cc:1824] [default] New memtable created with log file: #13. Immutable memtables: 1.
+2022/09/15-13:16:50.616317 7f7bb87f5bc0 [WARN] [/column_family.cc:903] [default] Stopping writes because we have 2 immutable memtables (waiting for flush), max_write_buffer_number is set to 2
+2022/09/15-13:16:50.617230 7f7bb30fe640 EVENT_LOG_v1 {"time_micros": 1663247810617121, "cf_name": "default", "job": 4, "event": "table_file_creation", "file_number": 11, "file_size": 59989, "file_checksum": "", "file_che
+cksum_func_name": "Unknown", "table_properties": {"data_size": 57869, "index_size": 1184, "index_partitions": 0, "top_level_index_size": 0, "index_key_is_user_key": 1, "index_value_is_delta_encoded": 1, "filter_size": 0,
+ "raw_key_size": 56610, "raw_average_key_size": 1010, "raw_value_size": 896, "raw_average_value_size": 16, "num_data_blocks": 14, "num_entries": 56, "num_filter_entries": 0, "num_deletions": 0, "num_merge_operands": 0, "
+num_range_deletions": 0, "format_version": 0, "fixed_key_len": 0, "filter_policy": "", "column_family_name": "default", "column_family_id": 0, "comparator": "leveldb.BytewiseComparator", "merge_operator": "nullptr", "pre
+fix_extractor_name": "nullptr", "property_collectors": "[]", "compression": "Snappy", "compression_options": "window_bits=-14; level=32767; strategy=0; max_dict_bytes=0; zstd_max_train_bytes=0; enabled=0; max_dict_buffer
+_bytes=0; ", "creation_time": 1663247810, "oldest_key_time": 1663247810, "file_creation_time": 1663247810, "slow_compression_estimated_data_size": 0, "fast_compression_estimated_data_size": 0, "db_id": "c57de8cb-cdae-43c
+2-998e-8af612e28754", "db_session_id": "HV81XR7RGRG5F3FZ0F7B", "orig_file_number": 11}}
+2022/09/15-13:16:50.617269 7f7bb30fe640 [/flush_job.cc:930] [default] [JOB 4] Level-0 flush table #11: 59989 bytes OK
+2022/09/15-13:16:50.617816 7f7bb30fe640 [/flush_job.cc:979] [default] [JOB 4] Flush lasted 4489 microseconds, and 3732 cpu microseconds.
+2022/09/15-13:16:50.618226 7f7bb38ff640 [/compaction/compaction_job.cc:1829] [default] [JOB 3] Generated table #12: 5 keys, 7140 bytes
+2022/09/15-13:16:50.618326 7f7bb30fe640 (Original Log Time 2022/09/15-13:16:50.617824) [/memtable_list.cc:469] [default] Level-0 commit table #11 started
+2022/09/15-13:16:50.618333 7f7bb30fe640 (Original Log Time 2022/09/15-13:16:50.618172) [/memtable_list.cc:672] [default] Level-0 commit table #11: memtable #1 done
+2022/09/15-13:16:50.618336 7f7bb30fe640 (Original Log Time 2022/09/15-13:16:50.618235) EVENT_LOG_v1 {"time_micros": 1663247810618217, "job": 4, "event": "flush_finished", "output_compression": "Snappy", "lsm_state": [2,
+0, 0, 0, 0, 0, 0], "immutable_memtables": 1}
+2022/09/15-13:16:50.618340 7f7bb30fe640 (Original Log Time 2022/09/15-13:16:50.618255) [/db_impl/db_impl_compaction_flush.cc:241] [default] Level summary: files[2 0 0 0 0 0 0] max score 14.65
+2022/09/15-13:16:50.618349 7f7bb30fe640 [/db_impl/db_impl_files.cc:432] [JOB 4] Try to delete WAL files size 57954, prev total WAL file size 115909, number of live WAL files 3.
+```
+
+Note the Generated table #12 for job 3 (the compaction job), hence the resulting new SST after the compaction is table 12. Locating this file we can see that it is also written to zone 4 however already with a fragment
+
+```cpp
+user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/000012.sst
+Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
+If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
+
+====================================================================
+                        EXTENT MAPPINGS
+====================================================================
+
+**** ZONE 4 ****
+LBAS: 0xc00000  LBAE: 0xe1a800  CAP: 0x21a800  WP: 0xc00170  SIZE: 0x400000  STATE: 0x20  MASK: 0xffc00000
+
+EXTID: 1     PBAS: 0xc00140    PBAE: 0xc00148    SIZE: 0x8
+EXTID: 2     PBAS: 0xc00168    PBAE: 0xc00170    SIZE: 0x8
+
+====================================================================
+                        STATS SUMMARY
+====================================================================
+
+NOE: 2     TES: 0x10        AES: 0x8         EAES: 8.000000    NOZ: 1
+```
+
+We can see that the MANIFEST file is between the SST 12 extents
+
+```cpp
+user@stosys:~/src/f2fs-bench/file-map/build$ sudo ./filemap -f /mnt/f2fs/MANIFEST-000004
+Warning: nvme0n1 is registered as containing this file, however it is not a ZNS.
+If it is used with F2FS as the conventional device, enter the assocaited ZNS device name: nvme0n2
+
+Warning: Extent Reported on nvme0n1  PBAS: 0x000000  PBAE: 0x001ff0  SIZE: 0x001ff0
+
+====================================================================
+                        EXTENT MAPPINGS
+====================================================================
+
+**** ZONE 4 ****
+LBAS: 0xc00000  LBAE: 0xe1a800  CAP: 0x21a800  WP: 0xc002a8  SIZE: 0x400000  STATE: 0x20  MASK: 0xffc00000
+
+EXTID: 1     PBAS: 0xc00158    PBAE: 0xc00168    SIZE: 0x10
+
+====================================================================
+                        STATS SUMMARY
+====================================================================
+
+NOE: 1     TES: 0x10        AES: 0x10        EAES: 16.000000   NOZ: 1
+```
+
+
+## Notes
+
+### File type hints
+
+Rocksdb passes types of data to its file system implementation that can optionally handle these differently, see [file_system.h](https://github.com/facebook/rocksdb/blob/main/include/rocksdb/file_system.h#L67-#L80)
+
+```cpp
+enum class IOType : uint8_t {
+  kData,
+  kFilter,
+  kIndex,
+  kMetadata,
+  kWAL,
+  kManifest,
+  kLog,
+  kUnknown,
+  kInvalid,
+};
+```
+
+### Access pattern hints
+
+see [file_system.h](https://github.com/facebook/rocksdb/blob/main/include/rocksdb/file_system.h#L862-#L864) 
+
+```cpp
+enum AccessPattern { kNormal, kRandom, kSequential, kWillNeed, kWontNeed };
+
+virtual void Hint(AccessPattern /*pattern*/) {}
+```
+
+### Setup
+
+With this setup, when checking the log, flushing happens with 56 entries. `sudo ../bin/m45 -p s2fs:nvme0n2:///mnt/f2fs/ -e 1000 -k 1000 -v 16 -S`
+
+```cpp
+ctx_test->options.wal_dir ="/mnt/f2fs/wal/";
+ctx_test->options.use_direct_io_for_flush_and_compaction = true;
+ctx_test->options.max_bytes_for_level_base = 4*1024; // 4KiB (F2FS block - minimum allocation unit)
+ctx_test->options.write_buffer_size=1024;
+ctx_test->options.target_file_size_base=1024;
+ctx_test->options.max_bytes_for_level_multiplier=2;
+```
