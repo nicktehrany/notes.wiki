@@ -8,7 +8,7 @@ This post aims to analyze the file allocation scheme of RocksDB and the data map
 
 We use an iterative approach with increasing workloads in order to know what happens. Firstly we write very little key-value pairs, in order to generate a single file. We then proceed to locate this file. With each iteration we increase the workload slightly, such that 2 files are created (or possible compaction and flushes). However, we always want to know exactly what happens when and how F2FS handles these files. With this we create a timeline and mapping of F2FS allocation schemes for these files. To find mappings of files we use our [filemap tool](https://github.com/nicktehrany/f2fs-bench/tree/master/file-map).
 
-The setup of RocksDB is the same for all workloads (except the amount of key-value pairs being written or when we exit the code).
+The setup of RocksDB is the same for all workloads (except the amount of key-value pairs being written or when we exit the code). See the full setup with later changes in the end in the [Setup Section](https://github.com/nicktehrany/notes/wiki/RocksDB-Timeline-and-F2FS-File-Allocation-on-ZNS#setup).
 
 ```cpp
 # In our rocksdb context
@@ -30,7 +30,7 @@ return temp;
 
 When setting up F2FS it already writes some data, it's important seeing these offsets of LBAs having been written to understand the offsets for the next iterations. We run the [f2fs_setup script](https://github.com/nicktehrany/f2fs-bench/blob/master/setup_f2fs) to format and mount F2FS with our devices and then see what zones have been written (only the first 4, since next allocations for files during RocksDB runs start at zone 4).
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ ../../setup_f2fs nvme0n2 nvme0n1
 Success formatting namespace:1
 
@@ -73,7 +73,7 @@ We can see zone 4 has been written up to `0xc00008` which is important for the f
 
 Rocksdb generates the following files (and dir for `wal` which is empty for now).
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench$ tree /mnt/f2fs -h -L 2
 [4.0K]  /mnt/f2fs
 ├── [   0]  000000.dbtmp
@@ -134,7 +134,7 @@ IOStatus DummyFSForward::NewWritableFile(const std::string &fname,
 
 Then running it with `sudo ../bin/m45 -p s2fs:nvme0n2:///mnt/f2fs/ -e 20000 -k 1000 -v 16 -S` (it will exit so the number of keys does not really matter so much).
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 [4.0K]  /mnt/f2fs
 ├── [  36]  IDENTITY
@@ -175,7 +175,7 @@ As we can see we retrieve a valid LBA for the extent from `ioctl()`, however it'
 
 Again we increase the allowed number of files by 1 to 3.
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 [4.0K]  /mnt/f2fs
 ├── [   0]  000001.dbtmp
@@ -215,7 +215,7 @@ NOE: 1     TES: 0x8         AES: 0x8         EAES: 8.000000    NOZ: 1
 
 Again increase the number of created files by 1 to 4. Here it creates another MANIFEST file but empty this time.
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 [4.0K]  /mnt/f2fs
 ├── [  16]  CURRENT
@@ -259,7 +259,7 @@ NOE: 1     TES: 0x28        AES: 0x28        EAES: 40.000000   NOZ: 1
 
 Increase files to 5. Also note we will check when file deletions are happening, of which we had none so far. Now it creates and empty .dbtmp file. And the MANIFEST-000004 grows in size
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 [4.0K]  /mnt/f2fs
 ├── [   0]  000004.dbtmp
@@ -321,7 +321,7 @@ NOE: 1     TES: 0x8         AES: 0x8         EAES: 8.000000    NOZ: 1
 
 Increase files to 6. Now we have an empty WAL file being created and the .dbtmp file being deleted (but it was empty anyways)
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 [4.0K]  /mnt/f2fs
 ├── [  16]  CURRENT
@@ -340,7 +340,7 @@ user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 
 Increase files to 7. Another empty .dbtmp file is created.
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 [4.0K]  /mnt/f2fs
 ├── [  16]  CURRENT
@@ -359,7 +359,7 @@ user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 
 Increase files to 8. Now we have all the keys written to the WAL, but no flush yet, hence no new files are created but the LOG has increased in size. And the .dbtmp Options file has increased in size. And the LOG file increased as well. Looking at the layout (see below), we can see the new LOG file being the earliest (in LBA) starting at `0xc00048`, which is `0x8` behind its prior starting point. Seemingly some other invalid data resides in that region. And it appears the LOG file is constantly being invalidated and appended to (as we have not seen any delete operation on it).
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 [4.0K]  /mnt/f2fs
 ├── [  16]  CURRENT
@@ -453,7 +453,7 @@ NOE: 1     TES: 0x9f48      AES: 0x9f48      EAES: 40776.000000  NOZ: 1
 
 Increasing the command to write more trigger a flush. `sudo ../bin/m45 -p s2fs:nvme0n2:///mnt/f2fs/ -e 2000000 -k 1000 -v 16 -S`
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 [4.0K]  /mnt/f2fs
 ├── [  16]  CURRENT
@@ -500,7 +500,7 @@ But we have not triggered any flush yet, so we'll hardcode a memtable size in th
 
 Therefore we simply write more data. `sudo ../bin/m45 -p s2fs:nvme0n2:///mnt/f2fs/ -e 5000000 -k 1000 -v 16 -S`
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 [4.0K]  /mnt/f2fs
 ├── [   0]  000009.sst
@@ -619,7 +619,7 @@ NOE: 2     TES: 0x40        AES: 0x20        EAES: 32.000000   NOZ: 1
 
 We'll decrease the memtable size so that we write less and see what happens with the files. We also increase the number of files to 12 before exiting to flush 2 times, and create 2 different SST files.
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 [4.0K]  /mnt/f2fs
 ├── [ 59K]  000009.sst
@@ -709,7 +709,7 @@ NOE: 1     TES: 0x78        AES: 0x78        EAES: 120.000000  NOZ: 1
 
 Now we want to increase the files to have a single compaction happen. We'll set the files to 13 (so that enough files for the compaction can be created)
 
-```bash
+```cpp
 user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 [4.0K]  /mnt/f2fs
 ├── [ 59K]  000009.sst
@@ -733,7 +733,7 @@ user@stosys:~/src/f2fs-bench/file-map/build$ tree /mnt/f2fs -h -L 2
 
 checking the log we see that the first compaction happens at:
 
-```bash
+```cpp
 2022/09/15-13:16:50.601432 7f7bb87f5bc0 [/db_impl/db_impl_write.cc:1824] [default] New memtable created with log file: #8. Immutable memtables: 0.
 2022/09/15-13:16:50.602078 7f7bb30fe640 (Original Log Time 2022/09/15-13:16:50.601865) [/db_impl/db_impl_compaction_flush.cc:2623] Calling FlushMemTableToOutputFile with column family [default], flush slots available 1, compaction slots available 1, flush slots scheduled 1, compaction slots scheduled 0
 2022/09/15-13:16:50.602110 7f7bb30fe640 [/flush_job.cc:816] [default] [JOB 2] Flushing memtable with next log file: 8
@@ -826,6 +826,10 @@ EXTID: 1     PBAS: 0xc00158    PBAE: 0xc00168    SIZE: 0x10
 
 NOE: 1     TES: 0x10        AES: 0x10        EAES: 16.000000   NOZ: 1
 ```
+
+### Retesting with Larger File Sizes
+
+We want to confirm that even with larger files all files are being written to the same zone.
 
 
 ## Notes
