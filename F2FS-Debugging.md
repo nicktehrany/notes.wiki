@@ -27,12 +27,6 @@ user@stosys:~$ sudo perf report
                 --31.97%--f2fs_write_cache_pages
                           |
                           |--29.07%--f2fs_write_single_data_page
-               f2fs_write_data_pages
-               __f2fs_write_data_pages
-               |
-                --31.97%--f2fs_write_cache_pages
-                          |
-                          |--29.07%--f2fs_write_single_data_page
                           |          |
                           |           --27.08%--f2fs_do_write_data_page
                           |                     |
