@@ -1,4 +1,4 @@
-This contains my notes on debugging and understanding some internal performance of F2FS. It includes locking overheads and performance profiling of functions, since I am aiming to increase its performance.
+This contains my notes on debugging and understanding some internal performance of F2FS. It includes locking overheads and performance profiling of functions, since I am aiming to increase its performance. These are also my notes on implementing multi streams in F2FS, hence often contain comments for me to track what did and did not work and why.
 
 ## Write Call Stack
 
@@ -211,6 +211,89 @@ lock_stat version 0.4
                       &sbi->umount_mutex:             0              0           0.00           0.00           0.00           0.00              2              2        3511.32       56781.12       60292.44       30146.22
                    &sbi->io_order_lock-R:             0              0           0.00           0.00           0.00           0.00             28        3032831          23.31        7000.68    84128416.81          27.74
 ```
+
+#### Updated locks
+
+One of the earlier implementations I made was to handle the streams in a different way in the F2FS I/O management. By default it manages the I/O in `write_io`, which is indexed by the type (hot/warm/cold). With multiple streams and hence multiple instances of a single type, this indexing is no longer the best. I extended the indexing to also index by the stream id. Then I profiled the locks and compare with the profiling of the unmodified F2FS.
+
+```bash
+root@stosys:/home/user# cat /proc/lock_stat | grep -E "f2fs|sbi|sit_i|nm_i|sm_info"
+                   &sit_i->sentry_lock-W:         14219          14278           0.34        4017.78       19863.39           1.39         182271        5308208           5.70       32587.04    63464553.30          11.96
+                   &sit_i->sentry_lock-R:        181612         181768           0.40       20589.27     5625626.63          30.95         182176       25623969           0.21        2782.04    16956195.57           0.66
+                     &sit_i->sentry_lock         181768          [<000000006ce8634d>] check_valid_map+0x48/0xd0
+                     &sit_i->sentry_lock          14278          [<00000000bd1804fe>] f2fs_allocate_data_block+0x17d/0x14a0
+                     &sit_i->sentry_lock         180963          [<00000000bd1804fe>] f2fs_allocate_data_block+0x17d/0x14a0
+                     &sit_i->sentry_lock          15083          [<000000006ce8634d>] check_valid_map+0x48/0xd0
+                     &sbi->inode_lock[i]:        103638         103724           0.41       12975.84      161188.09           1.55         951026        5939719           0.30        1645.99     4923380.33           0.83
+                     &sbi->inode_lock[i]         103724          [<000000007e654fa2>] f2fs_update_dirty_folio+0xa6/0x490
+                     &sbi->inode_lock[i]         103724          [<000000007e654fa2>] f2fs_update_dirty_folio+0xa6/0x490
+                    &nm_i->nat_list_lock:         17429          17472           0.36          46.89       11330.13           0.65         307119       18167578           0.28       25467.76    12727449.60           0.70
+                    &nm_i->nat_list_lock          17472          [<000000002abff106>] __lookup_nat_cache+0x62/0x110
+                    &nm_i->nat_list_lock          17472          [<000000002abff106>] __lookup_nat_cache+0x62/0x110
+                       &sbi->extent_lock:           164            165           0.46          17.18         230.38           1.40         246398       13294578           0.34       24788.96     9961278.19           0.75
+                       &sbi->extent_lock            100          [<00000000fb493d48>] f2fs_lookup_extent_cache+0x292/0x710
+                       &sbi->extent_lock             64          [<00000000e61a1502>] __try_merge_extent_node+0x15e/0x450
+                       &sbi->extent_lock              1          [<000000009073a0ea>] __insert_extent_tree+0x106/0x240
+                       &sbi->extent_lock             94          [<00000000e61a1502>] __try_merge_extent_node+0x15e/0x450
+                       &sbi->extent_lock             69          [<00000000fb493d48>] f2fs_lookup_extent_cache+0x292/0x710
+                       &sbi->extent_lock              2          [<000000009073a0ea>] __insert_extent_tree+0x106/0x240
+                               &et->lock             70          [<00000000e7e0ee04>] f2fs_lookup_extent_cache+0x190/0x710
+                               &et->lock             23          [<000000007c9309ff>] f2fs_update_extent_tree_range+0x184/0x950
+                               &et->lock             70          [<000000007c9309ff>] f2fs_update_extent_tree_range+0x184/0x950
+                               &et->lock             23          [<00000000e7e0ee04>] f2fs_lookup_extent_cache+0x190/0x710
+                     &sbi->node_change-W:             1              1         417.07         417.07         417.07         417.07              3             30          28.71      343037.33      758207.58       25273.59
+                     &sbi->node_change-R:             7              8           0.85      343830.49     2061876.06      257734.51         951017        1167127           3.37       29638.65    13200975.92          11.31
+                       &sbi->node_change              8          [<00000000533e9bb7>] f2fs_do_map_lock+0x1e/0x40
+                       &sbi->node_change              1          [<0000000057f046d0>] f2fs_write_checkpoint+0x3cf/0x2fd0
+                       &sbi->node_change              2          [<0000000057f046d0>] f2fs_write_checkpoint+0x3cf/0x2fd0
+                       &sbi->node_change              7          [<00000000533e9bb7>] f2fs_do_map_lock+0x1e/0x40
+                      &sbinfo->stat_lock:             1              1           1.33           1.33           1.33           1.33            808           1615           0.00          21.69        1986.07           1.23
+                      &sbinfo->stat_lock              1          [<0000000052969bfb>] shmem_free_inode+0x4a/0x70
+                      &sbinfo->stat_lock              1          [<0000000052969bfb>] shmem_free_inode+0x4a/0x70
+                         &sbi->sb_lock-R:             0              0           0.00           0.00           0.00           0.00              1              6           2.92          19.77          35.19           5.86
+          &sbi->rr_active_stream_lock[i]:             0              0           0.00           0.00           0.00           0.00             55        5308147           0.63       19083.77     4083601.88           0.77
+                         &sbi->s_es_lock:             0              0           0.00           0.00           0.00           0.00            507           6874           0.58          26.90        6777.34           0.99
+                      &sbi->s_error_lock:             0              0           0.00           0.00           0.00           0.00              2              2           5.81          39.45          45.26          22.63
+ &sbi->s_mb_largest_free_orders_locks[-W:             0              0           0.00           0.00           0.00           0.00            107            428           0.66          21.76         740.25           1.73
+ &sbi->s_mb_largest_free_orders_locks[-R:             0              0           0.00           0.00           0.00           0.00              6              7           2.65          38.33          73.39          10.48
+                    &sbi->s_mb_rb_lock-W:             0              0           0.00           0.00           0.00           0.00             74            258           0.89          21.49         663.33           2.57
+                    &sbi->s_mb_rb_lock-R:             0              0           0.00           0.00           0.00           0.00              0             28           7.92         191.82         698.42          24.94
+   (work_completion)(&sbi->s_error_work):             0              0           0.00           0.00           0.00           0.00              0              1          11.83          11.83          11.83          11.83
+                         &sbi->s_md_lock:             0              0           0.00           0.00           0.00           0.00             78            488           0.58          45.25         907.16           1.86
+              &sbi->s_writepages_rwsem-R:             0              0           0.00           0.00           0.00           0.00              0            882           0.78      118426.33     1354388.06        1535.59
+                     &sbi->s_orphan_lock:             0              0           0.00           0.00           0.00           0.00             91            416           1.27         218.72        2659.34           6.39
+                           &sbi->fs_lock:             0              0           0.00           0.00           0.00           0.00              5             33           1.73          47.74         259.33           7.86
+                          &sbi->wq_mutex:             0              0           0.00           0.00           0.00           0.00              2              3          32.37         295.96         369.09         123.03
+                        &sbi->pipe_mutex:             0              0           0.00           0.00           0.00           0.00              0              1         255.44         255.44         255.44         255.44
+                    &sbi->streammap_lock:             0              0           0.00           0.00           0.00           0.00             97       17767752           0.56       26587.72    15591418.66           0.88
+                    &nm_i->nid_list_lock:             0              0           0.00           0.00           0.00           0.00              2          73619           0.62        2182.86      741000.55          10.07
+                       &nm_i->build_lock:             0              0           0.00           0.00           0.00           0.00             78            145           1.13       29530.74       83847.61         578.26
+                  &nm_i->nat_tree_lock-W:             0              0           0.00           0.00           0.00           0.00              1          23934           2.59       26425.01      205609.87           8.59
+                  &nm_i->nat_tree_lock-R:             0              0           0.00           0.00           0.00           0.00         307024       18120088           0.69       29506.25    32271001.18           1.78
+                          f2fs_stat_lock:             0              0           0.00           0.00           0.00           0.00              1              1           9.88           9.88           9.88           9.88
+                     &sbi->cp_global_sem:             0              0           0.00           0.00           0.00           0.00              2             33           2.51      460989.54     2656346.58       80495.35
+                          f2fs_list_lock:             0              0           0.00           0.00           0.00           0.00              1              1         129.95         129.95         129.95         129.95
+     &sbi->gc_thread->gc_wait_queue_head:             0              0           0.00           0.00           0.00           0.00              2             96           0.64          20.53         200.48           2.09
+                         &sbi->stat_lock:             0              0           0.00           0.00           0.00           0.00              2          18594           0.59          44.40       12536.14           0.67
+                        &sbi->cp_rwsem-W:             0              0           0.00           0.00           0.00           0.00              1             36           1.83      451498.90     2623255.31       72868.20
+                        &sbi->cp_rwsem-R:             0              0           0.00           0.00           0.00           0.00              1        5293538           5.77       38946.28   186140159.31          35.16
+                  &sbi->extent_tree_lock:             0              0           0.00           0.00           0.00           0.00              1              6          11.07          70.25         169.07          28.18
+                           &sbi->gc_lock:             0              0           0.00           0.00           0.00           0.00              1             62           1.86    11082989.32   157825138.93     2545566.76
+                 &sm_info->curseg_lock-R:             0              0           0.00           0.00           0.00           0.00             78        5308147           8.98       32591.70    85100803.94          16.03
+   &sbi->write_io[k + (MAX_ACTIVE_LOGS *:             0              0           0.00           0.00           0.00           0.00             55       15924441           0.63       32671.30    13189589.10           0.83
+ &sbi->write_io[k + (MAX_ACTIVE_LOGS *-W:             0              0           0.00           0.00           0.00           0.00            124        5320593           0.62       45234.11    22182713.59           4.17
+ &sbi->write_io[k + (MAX_ACTIVE_LOGS *-R:             0              0           0.00           0.00           0.00           0.00            108           2565           0.63          16.36        2629.88           1.03
+                          &sbi->dev_lock:             0              0           0.00           0.00           0.00           0.00             51             58           1.09          24.72         198.29           3.42
+                      &sbi->node_write-W:             0              0           0.00           0.00           0.00           0.00              1             58           1.22      108041.75     1864362.02       32144.17
+                      &sbi->node_write-R:             0              0           0.00           0.00           0.00           0.00              0          14616          28.13        1291.81      657126.17          44.96
+                   &sbi->fsync_node_lock:             0              0           0.00           0.00           0.00           0.00              1          29225           0.52          27.45       22347.58           0.76
+                           &sbi->cp_lock:             0              0           0.00           0.00           0.00           0.00              1             58           0.86           8.79          94.32           1.63
+                           &sbi->cp_wait:             0              0           0.00           0.00           0.00           0.00              1            116           0.63         505.93         864.57           7.45
+                        &sbi->writepages:             0              0           0.00           0.00           0.00           0.00             43            850           3.94      849710.55   233279903.39      274446.95
+                   &sbi->io_order_lock-R:             0              0           0.00           0.00           0.00           0.00             48        4135679          23.15       38928.24   116564852.66          28.19
+```
+
+Performance for this particular is the same, which logically now makes sense, since I/O is still managed (submitted) in the same way, hence locked up for the same time. The issue now is that performance significantly drops because we do not know which stream to flush when syncing page cache to the device, hence we have to flush all. This increases the writeback calls and hence drops the performance, since flushing is still called the same number of times. Next we do some more profiling on what else we can improve (and from the locking profiling the obvious choice is the `sbi->writepages` lock, where I/Os are submitted under a single global lock).
 
 ### F2FS I/O submission
 
