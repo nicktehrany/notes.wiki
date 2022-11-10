@@ -139,6 +139,10 @@ For this I was aiming to find the lock contention in F2FS. Identifying if there 
 
 ```bash
 root@stosys:/home/user# cat /proc/lock_stat | grep -E "f2fs|sbi|sit_i|nm_i|sm_info"
+lock_stat version 0.4
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+                              class name    con-bounces    contentions   waittime-min   waittime-max waittime-total   waittime-avg    acq-bounces   acquisitions   holdtime-min   holdtime-max holdtime-total   holdtime-avg
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
                    &sit_i->sentry_lock-W:          4644           4846           0.34        1179.80        9679.18           2.00          57326        5920627           1.04      294251.76    61121145.04          10.32
                    &sit_i->sentry_lock-R:         56802          56991           0.42        1080.25     1839784.99          32.28          57247       18361436           0.21        6758.12    11502506.77           0.63
                      &sit_i->sentry_lock          56991          [<0000000025468521>] check_valid_map+0x48/0xd0
@@ -214,7 +218,7 @@ For this I am tracing the I/O submission, in order to easily see entire call sta
 
 ```bash
 user@stosys:~$ sudo perf record -F 99 -a --call-graph dwarf sudo env "NR_FILES=1" "NR_THREAD=1" ${FIO_HOME}/fio src/f2fs-zns-workloads/f2fs-multi-stream/jobs/f2fs_single_stream.fio
-user@stosys:~$ sudo perf report | grep -B15 -A200 "f2fs_write_cache_page" | head -217
+user@stosys:~$ sudo perf report --symbol-filter=f2fs_write_cache_pages
 
 
     43.24%     0.00%  kworker/u22:3-e  [kernel.kallsyms]           [k] ret_from_fork
