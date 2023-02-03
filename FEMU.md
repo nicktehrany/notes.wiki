@@ -55,7 +55,7 @@ Where we can then see when comparing the kernel log that it times out again
 With a bit of debugging I tacked the issue down to the order of controller data and enable bit being sent when registering the controller. 
 This only happened when I was using Kernel 5.19+.
 We have a fork with the fixed modifications (PR coming) available here: https://github.com/nicktehrany/FEMU
-The available code there also has a commit (`72f9d82`) that adds enforcing of 4KiB ZNS LBAF, which by default is 512B.
+The available code there also has a commit ([72f9d82](https://github.com/nicktehrany/FEMU/commit/72f9d829f8e29a7a08c7748492ea39ebfe8b5236)) that adds enforcing of 4KiB ZNS LBAF, which by default is 512B.
 
 
 ## Running FEMU
